@@ -40,7 +40,7 @@ test('status row: one computed state always first; problems are danger rows',asy
 test('service group: Provider, Model and API key are value rows with arrows; first run shows one primary button',async()=>{
  const h=clientHost();const rt=await h.ready();
  assert.equal(row(h,'Provider').subLabel,'ElevenLabs');assert.equal(row(h,'Provider').arrow,true);
- assert.equal(row(h,'Model').subLabel,'Scribe v2');assert.equal(row(h,'API key').subLabel,'Saved');
+ assert.equal(row(h,'Model').subLabel,'Scribe v3');assert.equal(row(h,'API key').subLabel,'Saved');
  assert.equal(buttonsOf(()=>render(h)).length,0);
  await rt.forget();
  assert.deepEqual(buttonsOf(()=>render(h)).map(b=>b.text),['Add ElevenLabs API key']);
@@ -73,7 +73,7 @@ test('model sheet: curated list, pick persists per provider, refresh merges API 
  const h=clientHost();const rt=await h.ready();
  const sheet=await settingsSheet(h,'Model');
  assert(sheet().some(x=>x.type==='Header'&&x.props.title==='ElevenLabs model'));
- assert.deepEqual(sheetRows(h,sheet).map(o=>o.label),['Scribe v2','Scribe v1']); // ElevenLabs: no refresh row
+ assert.deepEqual(sheetRows(h,sheet).map(o=>o.label),['Scribe v3','Scribe v2','Scribe v1']); // ElevenLabs: no refresh row
  sheetRows(h,sheet).find(o=>o.label==='Scribe v1').onPress();await tick();
  assert.equal(rt.diagnostics.model,'scribe_v1');assert.deepEqual(h.prefs.setup,{provider:'elevenlabs',models:{elevenlabs:'scribe_v1'}});assert.equal(rt.credential().model,'scribe_v1');
  await rt.selectProvider('openai');await rt.setKey('synthetic_openai_key_333333');

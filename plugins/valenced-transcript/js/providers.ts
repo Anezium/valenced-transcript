@@ -43,10 +43,11 @@ function multipart(url: string, headers: Record<string, string>, fields: [string
 export const PROVIDERS: Record<ProviderId, ProviderInfo> = {
   elevenlabs: {
     id: 'elevenlabs', name: 'ElevenLabs', company: 'ElevenLabs', keyHint: 'elevenlabs.io → Developers → API keys',
-    defaultModel: 'scribe_v2',
+    defaultModel: 'scribe_v3',
     models: [
-      { id: 'scribe_v2', label: 'Scribe v2', note: 'Most accurate' },
-      { id: 'scribe_v1', label: 'Scribe v1', note: 'Previous generation' },
+      { id: 'scribe_v3', label: 'Scribe v3', note: 'Most accurate' },
+      { id: 'scribe_v2', label: 'Scribe v2', note: 'Previous generation' },
+      { id: 'scribe_v1', label: 'Scribe v1', note: 'Oldest' },
     ],
   },
   gemini: {

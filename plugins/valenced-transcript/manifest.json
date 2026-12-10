@@ -4,7 +4,7 @@
   "name": "Valenced Transcript (experimental)",
   "description": "Transcribe Discord voice messages with ElevenLabs, Gemini, OpenAI, Groq, Mistral or Deepgram, with a model picker per provider. API keys kept in the Android Keystore; automatic transcription is opt-in. Not yet verified on a physical Android device.",
   "author": "Anezium / Forge",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "dependencies": {
     "valenced.api": {"version": "=1.0.0"},
     "discord": {"version": "=352.6"}

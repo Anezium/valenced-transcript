@@ -50,7 +50,7 @@ fun main() = runBlocking {
     val facade = Class.forName("app.anezium.transcript.TranscriptPlugin")
     val getter = facade.declaredMethods.single { java.lang.reflect.Modifier.isStatic(it.modifiers) && it.parameterCount == 0 && PluginBuilder::class.java.isAssignableFrom(it.returnType) }
     val builder = getter.invoke(null) as PluginBuilder
-    val plugin = builder.build(PluginManifest("anezium.valenced-transcript", "Test", "", "", version=Version.parse("0.3.1")))
+    val plugin = builder.build(PluginManifest("anezium.valenced-transcript", "Test", "", "", version=Version.parse("0.3.2")))
     plugin.start(scope)
     verify(handlers.keys == setOf("load", "save", "delete", "list").map { "anezium.transcript.vault.$it" }.toSet() + "anezium.transcript.auto.reserve")
     for (handler in handlers.values) verify(handler(emptyList()) == mapOf("ok" to false))

@@ -6,7 +6,7 @@
 
 | Provider | Default model | Model list refresh | Request |
 | --- | --- | --- | --- |
-| ElevenLabs | `scribe_v2` | no (curated list + custom ID) | multipart, `xi-api-key` |
+| ElevenLabs | `scribe_v3` | no (curated list + custom ID) | multipart, `xi-api-key` |
 | Google Gemini | `gemini-flash-latest` | yes, `v1beta/models` | `generateContent` with inline base64 audio, `x-goog-api-key` |
 | OpenAI | `gpt-4o-transcribe` | yes, `/v1/models` filtered to transcription models | multipart, Bearer |
 | Groq | `whisper-large-v3-turbo` | yes | OpenAI-compatible multipart, Bearer |
