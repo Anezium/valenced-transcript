@@ -137,7 +137,7 @@ test('About and diagnostics: collapsed with the version; expanded rows are label
  const manifest=JSON.parse(readFileSync('plugins/valenced-transcript/manifest.json','utf8'));
  assert.equal(row(h,'About and diagnostics').subLabel,`v${manifest.version}`);assert.equal(rows(h).some(r=>r.label==='Discord build'),false);
  rt.toggle('openStatus');
- assert.equal(row(h,'Verification').subLabel,'Not yet verified on a device');assert.equal(row(h,'Discord build').subLabel,'Supported');assert.equal(row(h,'Limits').subLabel,'8 MiB, 5 min');
+ assert.equal(row(h,'Verification'),undefined);assert.equal(row(h,'Discord build').subLabel,'Supported');assert.equal(row(h,'Limits').subLabel,'8 MiB, 5 min');
  assert.equal(row(h,'Consents in effect').subLabel,'None');await rt.consent.set('external',true);assert.equal(row(h,'Consents in effect').subLabel,'Sending');
  assert.match(row(h,'License').subLabel,/GPL-3\.0/);
  const about=render(h).filter(x=>x.type==='Group').map(x=>String(x.props.description??'')).find(d=>/not on this device/.test(d));

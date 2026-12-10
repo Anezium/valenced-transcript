@@ -4,19 +4,32 @@
   "description": "Voice-message transcription for Valenced: ElevenLabs, Gemini, OpenAI, Groq, Mistral, Deepgram. Provider costs possible.",
   "plugins": {
     "anezium.valenced-transcript": {
-      "name": "Valenced Transcript (experimental)",
-      "description": "Transcribe Discord voice messages with ElevenLabs, Gemini, OpenAI, Groq, Mistral or Deepgram, with a model picker per provider. API keys kept in the Android Keystore; automatic transcription is opt-in. Not yet verified on a physical Android device.",
+      "name": "Valenced Transcript",
+      "description": "Transcribe Discord voice messages with ElevenLabs, Gemini, OpenAI, Groq, Mistral or Deepgram, with a model picker per provider. API keys kept in the Android Keystore; automatic transcription is opt-in.",
       "author": "Anezium / Forge",
       "channels": {
-        "latest": "0.3.3",
-        "beta": "0.3.3",
-        "testing": "0.3.3"
+        "latest": "0.3.4",
+        "beta": "0.3.4",
+        "testing": "0.3.4"
       },
       "versions": {
         "0.3.3": {
           "url": "https://github.com/Anezium/valenced-transcript/releases/download/v0.3.3/anezium.valenced-transcript@0.3.3.zip",
           "sha256": "7e44f0171df44f19c9af52b094e18378f64f256c910fcd8bb9cb67fbe4b5b5ee",
           "size": 55073,
+          "dependencies": {
+            "valenced.api": {
+              "version": "=1.0.0"
+            },
+            "discord": {
+              "version": "=352.6"
+            }
+          }
+        },
+        "0.3.4": {
+          "url": "https://github.com/Anezium/valenced-transcript/releases/download/v0.3.4/anezium.valenced-transcript@0.3.4.zip",
+          "sha256": "9ca56d12443860df103712126a0848c9cd34fd72c8a0e97f342ae16f6a1993e0",
+          "size": 55011,
           "dependencies": {
             "valenced.api": {
               "version": "=1.0.0"

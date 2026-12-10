@@ -30,7 +30,7 @@ import { REFUSAL_MESSAGES, flattenChildren, planInsertion } from './menu.js';
 const SHEET_KEY = 'anezium-valenced-transcript';
 const SETTINGS_SHEET_KEY = 'anezium-stt-settings';
 const ACTION_LABEL = 'Transcribe voice message';
-const PLUGIN_VERSION = '0.3.3';
+const PLUGIN_VERSION = '0.3.4';
 // Nom d’asset que le host Valenced d3e17fe utilise lui-même (HermesVersionSetting). Sa présence dans le
 // client 352.6 installé reste à vérifier sur appareil : résolution via API host, refus fermé sinon.
 const ICON_ASSET = 'TranscriptOutlineIcon';
@@ -395,7 +395,6 @@ function StatusAboutSection({ rt }: { rt: Runtime }) {
       <TableRow label="Consents in effect" {...valueProps(consents)} />
       <TableRow label="Limits" {...valueProps('8 MiB, 5 min')} />
       <TableRow label="License" subLabel="GPL-3.0 · github.com/Anezium/valenced-transcript" />
-      <TableRow label="Verification" subLabel="Not yet verified on a device" />
     </>}
   </TableRowGroup>;
 }

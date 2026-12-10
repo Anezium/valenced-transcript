@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { zipSync, unzipSync } from 'fflate';
 const root = 'plugins/valenced-transcript';
 const manifest = JSON.parse(readFileSync(`${root}/manifest.json`, 'utf8'));
-assert.equal(manifest.version, '0.3.3');
+assert.equal(manifest.version, '0.3.4');
 assert.equal(manifest.dist.android.class, 'app.anezium.transcript.TranscriptPlugin');
 const native = readFileSync(`${root}/build/android/transcript.jar`);
 const jar = unzipSync(native);

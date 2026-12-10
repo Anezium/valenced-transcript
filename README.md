@@ -1,6 +1,6 @@
 # Valenced Transcript
 
-> `0.3.3`: several speech-to-text providers instead of ElevenLabs only, a model picker per provider, settings kept per provider and a simpler settings screen. New plugin id `anezium.valenced-transcript`; the old `anezium.elevenlabs-transcription` entry stays in the index at `0.2.2`.
+> `0.3.4`: several speech-to-text providers instead of ElevenLabs only, a model picker per provider, settings kept per provider and a simpler settings screen. New plugin id `anezium.valenced-transcript`; the old `anezium.elevenlabs-transcription` entry stays in the index at `0.2.2`.
 
 ## Providers
 
@@ -29,10 +29,10 @@ Keep exactly the index already added in Valenced:
 
 https://raw.githubusercontent.com/Anezium/valenced-transcript/main/index.json
 
-The index lists two plugins: `anezium.valenced-transcript` (channels `latest`, `beta` and `testing` at `0.3.3`) and the old `anezium.elevenlabs-transcription` (still `0.2.2`). They are separate plugins: the old one does not update into the new one; install Valenced Transcript from the repository and remove the old plugin.
+The index lists two plugins: `anezium.valenced-transcript` (channels `latest`, `beta` and `testing` at `0.3.4`) and the old `anezium.elevenlabs-transcription` (still `0.2.2`). They are separate plugins: the old one does not update into the new one; install Valenced Transcript from the repository and remove the old plugin.
 
-Plugin ZIP `0.3.3` (55,073 bytes), SHA256 `7e44f0171df44f19c9af52b094e18378f64f256c910fcd8bb9cb67fbe4b5b5ee`:
-https://github.com/Anezium/valenced-transcript/releases/download/v0.3.3/anezium.valenced-transcript@0.3.3.zip An older install from a file may not follow the repository: check its source in the plugin settings.
+Plugin ZIP `0.3.4` (55,011 bytes), SHA256 `9ca56d12443860df103712126a0848c9cd34fd72c8a0e97f342ae16f6a1993e0`:
+https://github.com/Anezium/valenced-transcript/releases/download/v0.3.4/anezium.valenced-transcript@0.3.4.zip An older install from a file may not follow the repository: check its source in the plugin settings.
 
 In Settings > Valenced > Plugins, refresh the repositories, then check the proposed update and confirm it. A reload may be necessary. None of these steps has been performed on a phone for this publication; the exact presentation depends on the host.
 
