@@ -1,4 +1,4 @@
-package app.anezium.elevenlabs
+package app.anezium.transcript
 
 import android.content.Context
 import android.util.AtomicFile
@@ -7,7 +7,7 @@ import java.security.MessageDigest
 
 /** Only hashes of account/channel/message identities; no audio, URL, transcript or key. */
 internal class Reservations(context: Context) {
-    private val file = AtomicFile(File(context.noBackupFilesDir, "anezium-elevenlabs-reservations.v1"))
+    private val file = AtomicFile(File(context.noBackupFilesDir, "anezium-transcript-reservations.v1"))
     @Synchronized fun reserve(identity: String): Boolean {
         require(identity.matches(Regex("[0-9]{1,22}/[0-9]{1,22}/[0-9]{1,22}")))
         val hash = MessageDigest.getInstance("SHA-256").digest(identity.toByteArray(Charsets.UTF_8))

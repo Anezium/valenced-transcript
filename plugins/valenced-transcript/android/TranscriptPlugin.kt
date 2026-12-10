@@ -1,5 +1,5 @@
-@file:JvmName("ElevenLabsPlugin")
-package app.anezium.elevenlabs
+@file:JvmName("TranscriptPlugin")
+package app.anezium.transcript
 
 import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
@@ -12,16 +12,15 @@ import java.security.KeyStore
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 
-/** Transcription services with their own encrypted key slot. ElevenLabs keeps its 0.2.x slot unchanged. */
+/** Transcription services, each with its own encrypted key slot. */
 internal val PROVIDERS = listOf("elevenlabs", "gemini", "openai", "groq", "mistral", "deepgram")
 
 /** No plaintext storage, hardcoded key, backup, or logging of bridge arguments/errors. */
 internal class Vault(context: Context, provider: String) {
     init { require(provider in PROVIDERS) }
-    private val legacy = provider == "elevenlabs"
-    private val file = AtomicFile(File(context.noBackupFilesDir, if (legacy) "anezium-elevenlabs-vault.v1" else "anezium-stt-vault.$provider.v1"))
-    private val alias = if (legacy) "anezium.elevenlabs.api.v1" else "anezium.stt.$provider.v1"
-    private val label = if (legacy) Envelope.LEGACY_AAD else "anezium.stt.vault.$provider.v1"
+    private val file = AtomicFile(File(context.noBackupFilesDir, "anezium-transcript-vault.$provider.v1"))
+    private val alias = "anezium.transcript.$provider.v1"
+    private val label = "anezium.transcript.vault.$provider.v1"
     fun exists() = file.baseFile.exists() || File(file.baseFile.path + ".bak").exists()
 
     private fun store() = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
@@ -65,7 +64,7 @@ internal class Vault(context: Context, provider: String) {
     }
 }
 
-val elevenLabsPlugin = plugin {
+val transcriptPlugin = plugin {
     val lock = Any()
     var vaults: Map<String, Vault>? = null
     var reservations: Reservations? = null
@@ -75,7 +74,7 @@ val elevenLabsPlugin = plugin {
         withAppContext { context -> synchronized(lock) {
             if (enabled) { vaults = PROVIDERS.associateWith { Vault(context, it) }; reservations = Reservations(context) }
         } }
-        registerNativeAsyncMethod("anezium.elevenlabs.auto.reserve") { args ->
+        registerNativeAsyncMethod("anezium.transcript.auto.reserve") { args ->
             synchronized(lock) {
                 try {
                     check(enabled); require(args.size == 1)
@@ -83,7 +82,7 @@ val elevenLabsPlugin = plugin {
                 } catch (_: Throwable) { mapOf("ok" to false) }
             }
         }
-        registerNativeAsyncMethod("anezium.elevenlabs.vault.list") { args ->
+        registerNativeAsyncMethod("anezium.transcript.vault.list") { args ->
             synchronized(lock) {
                 try {
                     check(enabled); require(args.isEmpty())
@@ -93,7 +92,7 @@ val elevenLabsPlugin = plugin {
             }
         }
         for (op in listOf("load", "save", "delete")) {
-            registerNativeAsyncMethod("anezium.elevenlabs.vault.$op") { args ->
+            registerNativeAsyncMethod("anezium.transcript.vault.$op") { args ->
                 synchronized(lock) {
                     try {
                         check(enabled)

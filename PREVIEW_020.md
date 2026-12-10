@@ -4,7 +4,7 @@ La distribution publique de ce candidat a été explicitement autorisée. Cette 
 
 ## Artefact inchangé
 
-- ZIP plugin : `anezium.elevenlabs-transcription@0.2.0-dev.zip`, 48205 octets.
+- ZIP plugin : `anezium.valenced-transcript@0.2.0-dev.zip`, 48205 octets.
 - SHA256 : `3329dca5b8ba06ef276e1b62a4cf0ae4001217e98e1515800fd52ca4bbeca08f`.
 - Candidat de revue reconstruit à l'identique ; aucun changement runtime/manifest lors de la publication.
 - Le texte historique « candidat local / publication soumise à revue » reste dans le manifest pour préserver les octets du candidat ; le présent document et la release décrivent son statut de distribution actuel.
@@ -19,10 +19,10 @@ Source officielle Valenced auditée au commit `d3e17fe0416c3dc5f4b4d783b465eeb4a
 - `core/.../external/ExternalManifest.kt` : `dist.android` pris en charge, champ JSON `class` mappé vers className.
 - `android/.../external/FactoryBuilder.kt` et `NativeBuilder.kt` : chargement du JAR via DexClassLoader et recherche du PluginBuilder statique.
 
-Le ZIP fournit script et JAR DEX avec la classe `app.anezium.elevenlabs.ElevenLabsPlugin`. Les 41 assertions JVM du build contrôlent notamment l'export PluginBuilder et le bridge async ; elles ne chargent pas AndroidKeyStore. Le comparateur Version/VersionRange réel de la source épinglée a été exercé dans une probe JVM supplémentaire : 6 assertions passent, dont `0.1.0 < 0.2.0-dev < 0.2.0` et les dépendances exactes.
+Le ZIP fournit script et JAR DEX avec la classe `app.anezium.transcript.TranscriptPlugin`. Les 41 assertions JVM du build contrôlent notamment l'export PluginBuilder et le bridge async ; elles ne chargent pas AndroidKeyStore. Le comparateur Version/VersionRange réel de la source épinglée a été exercé dans une probe JVM supplémentaire : 6 assertions passent, dont `0.1.0 < 0.2.0-dev < 0.2.0` et les dépendances exactes.
 
 Index généré par le CLI officiel vendored, pas par un schéma inventé. URL de l'index inchangée :
-https://raw.githubusercontent.com/Anezium/valenced-elevenlabs-transcription/main/index.json
+https://raw.githubusercontent.com/Anezium/valenced-transcript/main/index.json
 
 `latest`, `beta` et `testing` pointent vers 0.2.0-dev. `legacy` pointe vers 0.1.0. Le canal latest est une décision de distribution de test, pas un label stable. L'entrée complète 0.1.0 reste identique. Une installation provenant d'un fichier sans source de dépôt enregistrée peut ne pas recevoir automatiquement cette proposition.
 

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 export const tick = () => new Promise(resolve => setImmediate(resolve));
 export const ACTION_LABEL = 'Transcribe voice message';
-const source=readFileSync('plugins/elevenlabs-transcription/build/js/index.js','utf8');
+const source=readFileSync('plugins/valenced-transcript/build/js/index.js','utf8');
 const element=(type,props={})=>({type,props});
 // Executes the real bundle. Every store, disk bridge, HTTP, STT endpoint, icon registry and the long-press
 // sheet tree are SYNTHETIC/offline. The sheet fixture below is NOT an observed device tree: it only exercises
@@ -30,7 +30,7 @@ export function clientHost({prefs={},missing=[],purge=true,sheet,icons={Transcri
   // One synthetic vault slot per provider; the first argument names the provider.
   if(name.endsWith('.list'))return {ok:true,providers:[...keys.keys()]};
   if(name.endsWith('.load'))return {ok:true,key:keys.get(args[0])??null};if(name.endsWith('.save')){keys.set(args[0],args[1]);return {ok:true}};if(name.endsWith('.delete')){keys.delete(args[0]);return {ok:true}};
-  if(name==='anezium.elevenlabs.auto.reserve'){calls.push('reserve');const id=args[0];if(reservations.has(id))return {ok:true,reserved:false};reservations.add(id);return {ok:true,reserved:true}}throw Error('unknown bridge')
+  if(name==='anezium.transcript.auto.reserve'){calls.push('reserve');const id=args[0];if(reservations.has(id))return {ok:true,reserved:false};reservations.add(id);return {ok:true,reserved:true}}throw Error('unknown bridge')
  }},finders:{filters:{withName:x=>x,withProps:x=>x},getModules(filter,fn){
   if(!finders.has(filter))finders.set(filter,new Set());finders.get(filter).add(fn);
   if(!missing.includes(filter)&&modules[filter])fn(modules[filter]);return ()=>finders.get(filter)?.delete(fn);

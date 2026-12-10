@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { KeyState, type Vault } from '../plugins/elevenlabs-transcription/js/key-state.js';
+import { KeyState, type Vault } from '../plugins/valenced-transcript/js/key-state.js';
 const A = 'synthetic_key_fixture_000000', B = 'synthetic_replacement_111111';
 function fixture() {
   let disk: string | null = null; const ops: string[] = [];

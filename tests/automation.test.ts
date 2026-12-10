@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { AutoPipeline, type AutoHost, type VoiceEvent, type Reply } from '../plugins/elevenlabs-transcription/js/automation.js';
+import { AutoPipeline, type AutoHost, type VoiceEvent, type Reply } from '../plugins/valenced-transcript/js/automation.js';
 const time = 1800000000000;
 const id=(offset:number)=>String((BigInt(time+offset)-1420070400000n)<<22n);
 function fixture(){

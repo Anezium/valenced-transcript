@@ -7,7 +7,7 @@ Exécution locale Linux, Node 22.21.1, npm 10.9.4. Ce document rapporte des test
 - `npm run typecheck` : code de sortie 0.
 - `npm test` : 27 tests passent, 0 échec, 0 ignoré. Core, extraction/validation, consentement, cache, déduplication, annulation, nettoyage, multipart RN via XHR injecté, erreurs HTTP et tailles/redirects.
 - `npm run build:cli` : compilation TypeScript du CLI officiel, code de sortie 0.
-- `npm run bundle` : `✓ Built JS for anezium.elevenlabs-transcription` avec le CLI officiel fixé dans NOTICE.
+- `npm run bundle` : `✓ Built JS for anezium.valenced-transcript` avec le CLI officiel fixé dans NOTICE.
 - `npm run test:lifecycle` : 5 tests passent, 0 échec, 0 ignoré. Évaluation du vrai bundle par `new Function` suivant la convention hôte, dans un hôte synthétique : menu manuel, refus avant consentement, oubli de clé en arrière-plan, stop/reload, retrait patches/listeners, client/primitives incompatibles, découverte ambiguë et module gelé, message ordinaire/arbre inattendu, purge échouée. Aucun réseau autorisé dans ces tests.
 - `npm run package` : archive créée et réouverte, entrées comparées octet pour octet, manifest JS-only vérifié ; `generate-index` officiel : `1 plugin(s), 1 artifact(s)`.
 - `npm audit --audit-level=high` : `found 0 vulnerabilities` au moment de cette livraison. Des dépendances transitives de développement émettent des avertissements de dépréciation (rimraf/inflight/glob) ; aucune n'est embarquée dans le ZIP plugin.
@@ -15,7 +15,7 @@ Exécution locale Linux, Node 22.21.1, npm 10.9.4. Ce document rapporte des test
 - `git diff --cached --check` : sans erreur. Liste de publication explicite ; aucun gitlink/submodule, dépendance installée, historique Git amont, binaire Node, journal local, fichier audio, clé ou autre projet.
 - `scripts/audit.mjs` : scan des fichiers préparés pour commit et des entrées du ZIP, chemins privés/tokens connus, vérification des SHA256 fichier par fichier des sources vendored inchangées. Pas de correspondance sensible trouvée. Relecture du code réseau et du diff effectuée ; un scan regex ne constitue pas une preuve universelle d'absence de secrets.
 
-ZIP `anezium.elevenlabs-transcription@0.1.0.zip` : 27285 octets.
+ZIP `anezium.valenced-transcript@0.1.0.zip` : 27285 octets.
 SHA256 : `55aedbfe9480de98f576440c79fc8643c4258b4fb7141c63e7caebb16b3d9dcc`.
 Entrées : manifest.json, index.js, LICENSE, NOTICE, Apache-2.0.txt. Aucun JAR requis.
 Index format 1, canal `latest` = `0.1.0`, URL release fixée au tag `v0.1.0`, taille et SHA256 calculés sur ce ZIP. Le statut prerelease GitHub n'est pas le mécanisme de canal Valenced ; l'index porte volontairement la mention expérimentale tout en permettant l'installation par défaut.

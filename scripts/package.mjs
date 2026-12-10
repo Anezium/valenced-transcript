@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 import { zipSync, unzipSync } from 'fflate';
-const root='plugins/elevenlabs-transcription';
+const root='plugins/valenced-transcript';
 const manifest=JSON.parse(readFileSync(`${root}/manifest.json`,'utf8'));
 const filename=`${manifest.id}@${manifest.version}.zip`;
 const entries={};
@@ -14,7 +14,7 @@ for(const [name,[expected]] of Object.entries(entries))assert.deepEqual(extracte
 assert.equal(manifest.dist.script,'index.js');assert.equal(manifest.dist.android,undefined);
 mkdirSync('dist',{recursive:true});mkdirSync('build',{recursive:true});
 writeFileSync(`dist/${filename}`,bytes);
-const url=`https://github.com/Anezium/valenced-elevenlabs-transcription/releases/download/v${manifest.version}/${filename}`;
+const url=`https://github.com/Anezium/valenced-transcript/releases/download/v${manifest.version}/${filename}`;
 writeFileSync('build/releases.json',JSON.stringify([{file:`dist/${filename}`,url}]));
 execFileSync(process.execPath,['vendor/cli/dist/main.js','generate-index','--releases','build/releases.json','--out','index.json'],{stdio:'inherit'});
 const index=JSON.parse(readFileSync('index.json','utf8'));const plugin=index.plugins[manifest.id];

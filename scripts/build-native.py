@@ -4,9 +4,10 @@ import hashlib, json, os, pathlib, subprocess, urllib.request, urllib.error, zip
 root = pathlib.Path(__file__).resolve().parents[1]
 out = root / 'build/native'; out.mkdir(parents=True, exist_ok=True)
 tools = root / 'build/toolchain'
-java = tools / 'jdk-25.0.5+8/bin/java'
-android = next((tools/'platform').rglob('android.jar'))
-r8 = next((tools/'build-tools').rglob('d8.jar'))
+# Overrides for a local JDK/SDK (e.g. Windows): NATIVE_JAVA, ANDROID_JAR, D8_JAR. Defaults: scripts/setup-native.py output.
+java = pathlib.Path(os.environ.get('NATIVE_JAVA') or tools / 'jdk-25.0.5+8/bin/java')
+android = pathlib.Path(os.environ['ANDROID_JAR']) if os.environ.get('ANDROID_JAR') else next((tools/'platform').rglob('android.jar'))
+r8 = pathlib.Path(os.environ['D8_JAR']) if os.environ.get('D8_JAR') else next((tools/'build-tools').rglob('d8.jar'))
 host = pathlib.Path(os.environ['VALENCED_SOURCE'])
 assert subprocess.check_output(['git', '-C', str(host), 'rev-parse', 'HEAD'], text=True).strip() == 'd3e17fe0416c3dc5f4b4d783b465eeb4a99caec1'
 provenance = []
@@ -51,24 +52,24 @@ generated = out/'ApiVersion.kt'; generated.write_text('package app.valenced.core
 sources.append(generated)
 for source in sources:
     if source != generated:
-        committed = subprocess.check_output(['git','-C',str(host),'show',f'HEAD:{source.relative_to(host)}'])
+        committed = subprocess.check_output(['git','-C',str(host),'show',f'HEAD:{source.relative_to(host).as_posix()}'])
         assert source.read_bytes() == committed, 'Host source differs from pinned commit'
 (out/'host-source-manifest.json').write_text(json.dumps({str(p.relative_to(host)):hashlib.sha256(p.read_bytes()).hexdigest() for p in sources if p != generated},indent=2)+'\n')
 def compile(sources, dest, classpath):
-    subprocess.run([str(java), '-cp', ':'.join(map(str, compiler_cp)), 'org.jetbrains.kotlin.cli.jvm.K2JVMCompiler',
-      '-no-stdlib','-no-reflect','-jvm-target','17','-classpath',':'.join(map(str, classpath)), '-d', str(dest), *map(str,sources)], check=True)
+    subprocess.run([str(java), '-cp', os.pathsep.join(map(str, compiler_cp)), 'org.jetbrains.kotlin.cli.jvm.K2JVMCompiler',
+      '-no-stdlib','-no-reflect','-jvm-target','17','-classpath',os.pathsep.join(map(str, classpath)), '-d', str(dest), *map(str,sources)], check=True)
 api_jar = out/'host-api.jar'; compile(sources,api_jar,cp)
-jar = out/'elevenlabs-jvm.jar'
-compile(list((root/'plugins/elevenlabs-transcription/android').glob('*.kt')),jar,cp+[api_jar])
+jar = out/'transcript-jvm.jar'
+compile(list((root/'plugins/valenced-transcript/android').glob('*.kt')),jar,cp+[api_jar])
 tests = out/'native-tests.jar'
-compile(list((root/'plugins/elevenlabs-transcription/android').glob('*.kt')) + list((root/'tests/native').glob('*.kt')), tests, cp+[api_jar])
-subprocess.run([str(java), '-cp', ':'.join(map(str, cp+[api_jar,tests])), 'app.anezium.elevenlabs.NativeTestKt'], check=True)
+compile(list((root/'plugins/valenced-transcript/android').glob('*.kt')) + list((root/'tests/native').glob('*.kt')), tests, cp+[api_jar])
+subprocess.run([str(java), '-cp', os.pathsep.join(map(str, cp+[api_jar,tests])), 'app.anezium.transcript.NativeTestKt'], check=True)
 dex = out/'dex'; dex.mkdir(exist_ok=True)
 subprocess.run([str(java),'-cp',str(r8),'com.android.tools.r8.D8','--min-api','24','--lib',str(android),
     *sum([['--classpath',str(p)] for p in cp[1:]+[api_jar]],[]),'--output',str(dex),str(jar)],check=True)
 assert (dex/'classes.dex').read_bytes().startswith(b'dex\n')
-package = root/'plugins/elevenlabs-transcription/build/android'; package.mkdir(parents=True,exist_ok=True)
-with zipfile.ZipFile(package/'elevenlabs.jar','w',zipfile.ZIP_DEFLATED) as z:
+package = root/'plugins/valenced-transcript/build/android'; package.mkdir(parents=True,exist_ok=True)
+with zipfile.ZipFile(package/'transcript.jar','w',zipfile.ZIP_DEFLATED) as z:
     info = zipfile.ZipInfo('classes.dex', (2026,1,1,0,0,0)); info.compress_type = zipfile.ZIP_DEFLATED
     z.writestr(info,(dex/'classes.dex').read_bytes())
 (out/'dependencies.json').write_text(json.dumps(provenance,indent=2)+'\n')

@@ -4,5 +4,5 @@
     "strict": true, "skipLibCheck": true,
     "lib": ["ES2022", "DOM"], "types": ["node"], "outDir": "build/tests"
   },
-  "include": ["plugins/elevenlabs-transcription/js/core.ts", "plugins/elevenlabs-transcription/js/transport.ts", "plugins/elevenlabs-transcription/js/tree.ts", "tests/**/*.ts"]
+  "include": ["plugins/valenced-transcript/js/core.ts", "plugins/valenced-transcript/js/transport.ts", "plugins/valenced-transcript/js/tree.ts", "tests/**/*.ts"]
 }

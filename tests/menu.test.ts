@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { eligibleGroup, flattenChildren, planInsertion } from '../plugins/elevenlabs-transcription/js/menu.js';
-import type { ElementLike } from '../plugins/elevenlabs-transcription/js/tree.js';
+import { eligibleGroup, flattenChildren, planInsertion } from '../plugins/valenced-transcript/js/menu.js';
+import type { ElementLike } from '../plugins/valenced-transcript/js/tree.js';
 // Arbres SYNTHÉTIQUES : aucune observation du client Discord réel. Ils prouvent la politique, pas la structure appareil.
 const el = (type: unknown, props: Record<string, unknown> = {}): ElementLike => ({ type, props });
 const Sheet = 'Sheet'; const Group = 'Group'; const Row = () => null; const AliasRow = 'TableRow'; const Icon = 'Icon';

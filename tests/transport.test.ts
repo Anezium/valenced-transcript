@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { SafeError } from '../plugins/elevenlabs-transcription/js/core.js';
+import { SafeError } from '../plugins/valenced-transcript/js/core.js';
 const ENDPOINT = 'https://api.elevenlabs.io/v1/speech-to-text';
-import { XHRTransport, statusError } from '../plugins/elevenlabs-transcription/js/transport.js';
-import type { Target } from '../plugins/elevenlabs-transcription/js/core.js';
+import { XHRTransport, statusError } from '../plugins/valenced-transcript/js/transport.js';
+import type { Target } from '../plugins/valenced-transcript/js/core.js';
 // Faux transport explicite : aucune connexion et aucun audio réel.
 const KEY = 'synthetic_key_fixture_000000';
 const CRED = { provider: 'elevenlabs' as const, model: 'scribe_v2', key: KEY };

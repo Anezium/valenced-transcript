@@ -2,7 +2,7 @@
 import type { Credential } from './providers.js';
 export const MAX_BYTES = 8 * 1024 * 1024;
 export const MAX_SECONDS = 300;
-export const CACHE_DIR = 'anezium-elevenlabs-stt';
+export const CACHE_DIR = 'anezium-transcript-stt';
 export const MIME = new Set(['audio/ogg', 'audio/opus', 'audio/mp4', 'audio/mpeg', 'audio/webm', 'audio/wav', 'audio/x-m4a']);
 export class SafeError extends Error {
   constructor(public readonly code: string, message: string) { super(message); this.name = 'SafeError'; }

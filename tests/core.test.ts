@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { MAX_BYTES, SafeError, Transcriber, bytesToBase64, compatibleClient, extractTarget, safeMessage, validateAudioURL } from '../plugins/elevenlabs-transcription/js/core.js';
-import type { Files, Target, Transport } from '../plugins/elevenlabs-transcription/js/core.js';
-import { findUniqueSheet } from '../plugins/elevenlabs-transcription/js/tree.js';
+import { MAX_BYTES, SafeError, Transcriber, bytesToBase64, compatibleClient, extractTarget, safeMessage, validateAudioURL } from '../plugins/valenced-transcript/js/core.js';
+import type { Files, Target, Transport } from '../plugins/valenced-transcript/js/core.js';
+import { findUniqueSheet } from '../plugins/valenced-transcript/js/tree.js';
 // Toutes les données de ce fichier sont des fixtures synthétiques, jamais un audio/API réel.
-import type { Credential } from '../plugins/elevenlabs-transcription/js/providers.js';
+import type { Credential } from '../plugins/valenced-transcript/js/providers.js';
 const key: Credential = { provider: 'elevenlabs', model: 'scribe_v2', key: 'synthetic_key_fixture_000000' };
 const target: Target = { channelId: '1', messageId: '2', attachmentId: '3', url: 'https://cdn.discordapp.com/attachments/1/3/voice.ogg?ex=synthetic', size: 3, seconds: 1, mime: 'audio/ogg' };
 const bytes = () => new Uint8Array([1, 2, 3]).buffer;

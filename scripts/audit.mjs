@@ -13,11 +13,11 @@ for(const f of files){
 }
 const manifest=JSON.parse(readFileSync('vendor-manifest.json','utf8'));
 for(const [dir,{files: hashes}]of Object.entries(manifest))for(const [file,hash]of Object.entries(hashes))assert.equal(createHash('sha256').update(readFileSync(`vendor/${dir}/${file}`)).digest('hex'),hash);
-const index=JSON.parse(readFileSync('index.json','utf8'));const p=index.plugins['anezium.elevenlabs-transcription'];const v=p.versions['0.1.0'];
-const zip=readFileSync('dist/anezium.elevenlabs-transcription@0.1.0.zip');
+const index=JSON.parse(readFileSync('index.json','utf8'));const p=index.plugins['anezium.valenced-transcript'];const v=p.versions['0.1.0'];
+const zip=readFileSync('dist/anezium.valenced-transcript@0.1.0.zip');
 assert.equal(createHash('sha256').update(zip).digest('hex'),v.sha256);assert.equal(zip.length,v.size);
 for(const [name,data]of Object.entries(unzipSync(zip)))scan(name,data);
-const code=readFileSync('plugins/elevenlabs-transcription/build/js/index.js','utf8');
+const code=readFileSync('plugins/valenced-transcript/build/js/index.js','utf8');
 assert(!/synthetic_key_fixture|FIXTURE SYNTH|sendMessage|receiveMessage|jsonStorage|console\./.test(code));
 assert(code.includes('https://api.elevenlabs.io/v1/speech-to-text'));assert(code.includes('xi-api-key'));
 console.log(`Audit OK: ${files.length} staged files; ZIP entries checked; vendor per-file hashes intact; no matching secret/private-path patterns; no logs/fixtures/Discord send/storage in runtime bundle.`);

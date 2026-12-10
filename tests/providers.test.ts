@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { PROVIDERS, PROVIDER_IDS, mergeModels, modelLabel, validateModel } from '../plugins/elevenlabs-transcription/js/providers.js';
-import { DEFAULT_SETUP, PreferenceStore, normalizeSetup, selectedModel } from '../plugins/elevenlabs-transcription/js/consent.js';
+import { PROVIDERS, PROVIDER_IDS, mergeModels, modelLabel, validateModel } from '../plugins/valenced-transcript/js/providers.js';
+import { DEFAULT_SETUP, PreferenceStore, normalizeSetup, selectedModel } from '../plugins/valenced-transcript/js/consent.js';
 test('catalog: every provider has a valid default model listed first in its picker', () => {
   for (const id of PROVIDER_IDS) {
     const p = PROVIDERS[id]; assert.equal(p.id, id); assert(p.models.some(m => m.id === p.defaultModel)); assert.equal(validateModel(p.defaultModel), p.defaultModel);

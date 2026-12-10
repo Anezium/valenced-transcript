@@ -1,4 +1,4 @@
-package app.anezium.elevenlabs
+package app.anezium.transcript
 
 import app.valenced.bridge.ValencedBridge
 import app.valenced.plugins.PluginBuilder
@@ -29,10 +29,10 @@ fun main() = runBlocking {
     }
     verify(runCatching { Envelope.encrypt("invalid", key) }.isFailure)
     // Per-provider slots: an envelope sealed for one provider never opens as another.
-    val sealed = Envelope.encrypt("synthetic_fixture_key_000000", key, "anezium.stt.vault.gemini.v1")
-    verify(Envelope.decrypt(sealed, key, "anezium.stt.vault.gemini.v1") == "synthetic_fixture_key_000000")
+    val sealed = Envelope.encrypt("synthetic_fixture_key_000000", key, "anezium.transcript.vault.gemini.v1")
+    verify(Envelope.decrypt(sealed, key, "anezium.transcript.vault.gemini.v1") == "synthetic_fixture_key_000000")
     verify(runCatching { Envelope.decrypt(sealed, key) }.isFailure)
-    verify(runCatching { Envelope.decrypt(sealed, key, "anezium.stt.vault.openai.v1") }.isFailure)
+    verify(runCatching { Envelope.decrypt(sealed, key, "anezium.transcript.vault.openai.v1") }.isFailure)
     verify(runCatching { Envelope.decrypt(ByteArray(542), key) }.isFailure)
     val handlers = mutableMapOf<String, suspend (List<Any?>) -> Any?>()
     val bridge = object : ValencedBridge {
@@ -45,12 +45,12 @@ fun main() = runBlocking {
     val scope = Proxy.newProxyInstance(PluginScope::class.java.classLoader, arrayOf(PluginScope::class.java)) { _, method, _ ->
         when (method.name) { "getBridge" -> bridge; "withAppContext" -> kotlin.Unit; else -> error("unexpected ${method.name}") }
     } as PluginScope
-    val facade = Class.forName("app.anezium.elevenlabs.ElevenLabsPlugin")
+    val facade = Class.forName("app.anezium.transcript.TranscriptPlugin")
     val getter = facade.declaredMethods.single { java.lang.reflect.Modifier.isStatic(it.modifiers) && it.parameterCount == 0 && PluginBuilder::class.java.isAssignableFrom(it.returnType) }
     val builder = getter.invoke(null) as PluginBuilder
-    val plugin = builder.build(PluginManifest("anezium.elevenlabs-transcription", "Test", "", "", version=Version.parse("0.3.0")))
+    val plugin = builder.build(PluginManifest("anezium.valenced-transcript", "Test", "", "", version=Version.parse("0.3.0")))
     plugin.start(scope)
-    verify(handlers.keys == setOf("load", "save", "delete", "list").map { "anezium.elevenlabs.vault.$it" }.toSet() + "anezium.elevenlabs.auto.reserve")
+    verify(handlers.keys == setOf("load", "save", "delete", "list").map { "anezium.transcript.vault.$it" }.toSet() + "anezium.transcript.auto.reserve")
     for (handler in handlers.values) verify(handler(emptyList()) == mapOf("ok" to false))
     plugin.stop(scope)
     for (handler in handlers.values) verify(handler(listOf("synthetic_fixture_key_000000")) == mapOf("ok" to false))

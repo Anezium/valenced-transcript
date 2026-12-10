@@ -52,7 +52,7 @@ Node 22.21.1 : SHA256 d'archive vérifié contre le SHASUMS256 officiel déjà c
 
 Provenance et hashes : `build/toolchain/provenance.json`, `build/native/dependencies.json`, `build/native/host-source-manifest.json`. Xposed ne publie pas de sidecar checksum à cette URL : hash HTTPS constaté puis épinglé, PAS présenté comme une signature officielle. Les autres dépendances Maven ont leurs sidecars SHA256/SHA1 vérifiés. Les avertissements Kotlin/Java25 sur Unsafe/Jansi sont réels et non bloquants ; voir le log complet.
 
-`npm run package` produit uniquement `dist/anezium.elevenlabs-transcription@0.2.0-dev.zip`, `dist/V020_SHA256SUMS` et `build/v020-package.json`. Il ne génère aucun index, URL de release ou téléchargement prétendument public. Le script historique scripts/package.mjs concerne v0.1 et ne doit pas être utilisé pour cette préversion.
+`npm run package` produit uniquement `dist/anezium.valenced-transcript@0.2.0-dev.zip`, `dist/V020_SHA256SUMS` et `build/v020-package.json`. Il ne génère aucun index, URL de release ou téléchargement prétendument public. Le script historique scripts/package.mjs concerne v0.1 et ne doit pas être utilisé pour cette préversion.
 
 ## Vérifications effectuées
 

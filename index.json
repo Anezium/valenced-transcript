@@ -1,7 +1,7 @@
 {
   "format": 1,
-  "name": "Anezium — ElevenLabs Transcription (experimental)",
-  "description": "ElevenLabs voice-message transcription for Valenced. Not yet verified on a physical Android device; ElevenLabs costs possible.",
+  "name": "Anezium — Valenced Transcript (experimental)",
+  "description": "Voice-message transcription for Valenced (ElevenLabs, Gemini, OpenAI, Groq, Mistral, Deepgram). Not yet verified on a physical Android device; provider costs possible.",
   "plugins": {
     "anezium.elevenlabs-transcription": {
       "name": "ElevenLabs Transcription (experimental)",
@@ -15,7 +15,7 @@
       },
       "versions": {
         "0.1.0": {
-          "url": "https://github.com/Anezium/valenced-elevenlabs-transcription/releases/download/v0.1.0/anezium.elevenlabs-transcription@0.1.0.zip",
+          "url": "https://github.com/Anezium/valenced-transcript/releases/download/v0.1.0/anezium.elevenlabs-transcription@0.1.0.zip",
           "sha256": "55aedbfe9480de98f576440c79fc8643c4258b4fb7141c63e7caebb16b3d9dcc",
           "size": 27285,
           "dependencies": {
@@ -28,7 +28,7 @@
           }
         },
         "0.2.0-dev": {
-          "url": "https://github.com/Anezium/valenced-elevenlabs-transcription/releases/download/v0.2.0-dev/anezium.elevenlabs-transcription@0.2.0-dev.zip",
+          "url": "https://github.com/Anezium/valenced-transcript/releases/download/v0.2.0-dev/anezium.elevenlabs-transcription@0.2.0-dev.zip",
           "sha256": "3329dca5b8ba06ef276e1b62a4cf0ae4001217e98e1515800fd52ca4bbeca08f",
           "size": 48205,
           "dependencies": {
@@ -41,7 +41,7 @@
           }
         },
         "0.2.1": {
-          "url": "https://github.com/Anezium/valenced-elevenlabs-transcription/releases/download/v0.2.1/anezium.elevenlabs-transcription@0.2.1.zip",
+          "url": "https://github.com/Anezium/valenced-transcript/releases/download/v0.2.1/anezium.elevenlabs-transcription@0.2.1.zip",
           "sha256": "1ffcaab4f13982430b77c47085df4801807666b7d6e9a78b7337bddeb09fd450",
           "size": 47508,
           "dependencies": {
@@ -54,7 +54,7 @@
           }
         },
         "0.2.2": {
-          "url": "https://github.com/Anezium/valenced-elevenlabs-transcription/releases/download/v0.2.2/anezium.elevenlabs-transcription@0.2.2.zip",
+          "url": "https://github.com/Anezium/valenced-transcript/releases/download/v0.2.2/anezium.elevenlabs-transcription@0.2.2.zip",
           "sha256": "fcf170039e2a02f5bce0c9503cea040173933dfdf62a9f3e3f99b8449e774ec1",
           "size": 47328,
           "dependencies": {

@@ -27,7 +27,7 @@ import { DEFAULT_MANUAL, DEFAULT_SETUP, ManualConsent, PreferenceStore, selected
 import type { ManualConsentRecord, ManualKind, SetupRecord } from './consent.js';
 import { REFUSAL_MESSAGES, flattenChildren, planInsertion } from './menu.js';
 
-const SHEET_KEY = 'anezium-elevenlabs-transcription';
+const SHEET_KEY = 'anezium-valenced-transcript';
 const SETTINGS_SHEET_KEY = 'anezium-stt-settings';
 const ACTION_LABEL = 'Transcribe voice message';
 const PLUGIN_VERSION = '0.3.0';
@@ -380,7 +380,7 @@ function StatusAboutSection({ rt }: { rt: Runtime }) {
       <TableRow label="Last activity" subLabel={d.last} />
       <TableRow label="Consents in effect" {...valueProps(consents)} />
       <TableRow label="Limits" {...valueProps('8 MiB, 5 min')} />
-      <TableRow label="License" subLabel="GPL-3.0 · github.com/Anezium/valenced-elevenlabs-transcription" />
+      <TableRow label="License" subLabel="GPL-3.0 · github.com/Anezium/valenced-transcript" />
       <TableRow label="Verification" subLabel="Not yet verified on a device" />
     </>}
   </TableRowGroup>;
@@ -560,7 +560,7 @@ export default plugin<{ jsonStorage: Document }>({
             if (!plan.ok) { rt.defer({ placement: REFUSAL_MESSAGES[plan.reason] }); return tree; }
             const icon = resolveIcon(rt);
             if (!icon) { rt.defer({ placement: `Refused: native icon “${ICON_ASSET}” not found via the host; nothing inserted without an icon.` }); return tree; }
-            const row = <ActionSheetRow key="anezium-elevenlabs-transcription" label={ACTION_LABEL} icon={<ActionSheetRow.Icon {...icon} />} onPress={() => openSheet(rt, target, error)} />;
+            const row = <ActionSheetRow key="anezium-valenced-transcript" label={ACTION_LABEL} icon={<ActionSheetRow.Icon {...icon} />} onPress={() => openSheet(rt, target, error)} />;
             rt.defer({ placement: `Inserted at the top of the single eligible native group (${plan.groups} visible group(s)).` });
             return appendToGroup(tree, plan.group, row) as ReactElement;
           } catch { rt.defer({ problem: 'Voice message menu not supported; no transfer triggered.' }); return tree; }

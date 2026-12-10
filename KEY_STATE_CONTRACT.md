@@ -27,13 +27,13 @@ L'UI ne doit afficher un succès qu'après résolution de la bonne opération. U
 
 `vault.ts` appelle uniquement ces méthodes async namespacées :
 
-    anezium.elevenlabs.vault.load([]) -> {ok:true,key:string|null}
-    anezium.elevenlabs.vault.save([key]) -> {ok:true}
-    anezium.elevenlabs.vault.delete([]) -> {ok:true}
+    anezium.transcript.vault.load([]) -> {ok:true,key:string|null}
+    anezium.transcript.vault.save([key]) -> {ok:true}
+    anezium.transcript.vault.delete([]) -> {ok:true}
 
 Notation ci-dessus : entre parenthèses se trouve le tableau d'arguments transmis à callNativeMethod. L'échec natif renvoie `{ok:false}` ; bridge absent/réponse incorrecte/exception devient SafeError code `vault` avec message générique. Pas de retour d'exception sensible. Les appels sont verrouillés côté plugin ; contexte indisponible ou plugin arrêté = refus fermé, aucun fallback. Une nouvelle tentative de restauration peut être déclenchée après disponibilité du contexte ; aucun succès natif inventé.
 
-`android/ElevenLabsPlugin.kt` utilise réellement AndroidKeyStore (AES 256 GCM, randomizedEncryptionRequired), alias `anezium.elevenlabs.api.v1`. Envelope.kt utilise IV 96 bits, tag 128 bits et AAD versionnée. Enveloppe binaire uniquement : version + IV + ciphertext/tag. AtomicFile sous Context.noBackupFilesDir, pas JSON. L'écriture est relue avant succès ; delete vérifie disparition des fichiers et de l'alias. Aucune garantie matérielle n'est déduite de l'API.
+`android/TranscriptPlugin.kt` utilise réellement AndroidKeyStore (AES 256 GCM, randomizedEncryptionRequired), alias `anezium.transcript.api.v1`. Envelope.kt utilise IV 96 bits, tag 128 bits et AAD versionnée. Enveloppe binaire uniquement : version + IV + ciphertext/tag. AtomicFile sous Context.noBackupFilesDir, pas JSON. L'écriture est relue avant succès ; delete vérifie disparition des fichiers et de l'alias. Aucune garantie matérielle n'est déduite de l'API.
 
 Le coffre protège le repos, pas les autres plugins du même UID/processus. Les Strings JS/JVM ne permettent pas un effacement mémoire forensic garanti. L'alias et noBackupFilesDir peuvent survivre à la désinstallation du seul plugin : supprimer la clé avant de le retirer. Aucun effacement forensic des anciennes pages de disque promis.
 

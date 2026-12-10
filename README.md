@@ -1,4 +1,4 @@
-# Voice Transcription for Valenced
+# Valenced Transcript
 
 > `0.3.0` (unreleased, branch `feat/multi-provider`): several speech-to-text providers instead of ElevenLabs only, a model picker per provider and a simpler settings screen. The published channels below still point to `0.2.2`.
 
@@ -13,7 +13,7 @@
 | Mistral | `voxtral-mini-latest` | yes | multipart, Bearer |
 | Deepgram | `nova-3` | no (curated list + custom ID) | raw audio body, `Token` |
 
-Each provider has its own encrypted key slot in the Android vault (the 0.2.x ElevenLabs slot is reused as-is, so an existing key keeps working). Only the selected provider's key is loaded into memory. The model picker lists curated models; "Refresh list" asks the provider which models the saved key can use (a read-only GET, no audio); a custom model ID can also be typed. Switching provider turns off sending and automation: consent is given again for the new company. Model IDs change often: the curated lists are a starting point, the refresh is the source of truth. None of the new providers has been tested against the real API or on a device.
+Each provider has its own encrypted key slot in the Android vault (new plugin id `anezium.valenced-transcript`: keys from the old `anezium.elevenlabs-transcription` plugin are not carried over). Only the selected provider's key is loaded into memory. The model picker lists curated models; "Refresh list" asks the provider which models the saved key can use (a read-only GET, no audio); a custom model ID can also be typed. Switching provider turns off sending and automation: consent is given again for the new company. Model IDs change often: the curated lists are a starting point, the refresh is the source of truth. None of the new providers has been tested against the real API or on a device.
 
 Settings layout (mockups in `design/settings-mockups.html`): a status row, then Transcription service (Provider, Model, API key, Send audio to …), Manual transcription, Automatic transcription (collapsed) and About and diagnostics (collapsed). Provider, model and key are edited in bottom sheets.
 
@@ -27,14 +27,14 @@ Version `0.2.2`, experimental, NOT validated on Android and NOT validated end to
 
 Keep exactly the index already added in Valenced:
 
-https://raw.githubusercontent.com/Anezium/valenced-elevenlabs-transcription/main/index.json
+https://raw.githubusercontent.com/Anezium/valenced-transcript/main/index.json
 
 The `latest` channel deliberately points to `0.2.2`, as do `testing` and `beta`. Here it designates the current stable release `0.2.2`. The host updater follows the channel registered for this repository; version 0.2.2 is higher than 0.2.1, 0.2.0-dev and 0.1.0 according to its comparator. No new index or URL change is needed. An older install from a file may not follow the repository: check its source in the plugin settings.
 
 In Settings > Valenced > Plugins, refresh the repositories, then check the proposed update and confirm it. A reload may be necessary. None of these steps has been performed on a phone for this publication; the exact presentation depends on the host.
 
 Alternative, plugin ZIP without extraction:
-https://github.com/Anezium/valenced-elevenlabs-transcription/releases/download/v0.2.2/anezium.elevenlabs-transcription@0.2.2.zip
+https://github.com/Anezium/valenced-transcript/releases/download/v0.2.2/anezium.valenced-transcript@0.2.2.zip
 
 The source ZIP is NOT installable as a plugin. SHA256 of the plugin ZIP (47,328 bytes):
 `fcf170039e2a02f5bce0c9503cea040173933dfdf62a9f3e3f99b8449e774ec1`.
@@ -43,7 +43,7 @@ The source ZIP is NOT installable as a plugin. SHA256 of the plugin ZIP (47,328 
 
 Discord `352.6 (35220600000000) - canaryRelease`, details `App: 352.6 (352206) canaryRelease`. Target Valenced source `d3e17fe0416c3dc5f4b4d783b465eeb4a99caec1`, API `1.0.0`. Dependencies are strict: `discord =352.6`, `valenced.api =1.0.0`, complemented by runtime guards and module uniqueness/shape checks.
 
-The same ZIP includes `index.js` AND `elevenlabs.jar` containing DEX. The manifest declares `dist.android.path` and `dist.android.class`; the official loader can load this PluginBuilder from an external plugin. No modified APK or separately installed bridge is required by this source contract. This is NOT proof that this bridge runs on the user's phone. Missing bridge, context or expected module = fail closed, with no plaintext fallback storage.
+The same ZIP includes `index.js` AND `transcript.jar` containing DEX. The manifest declares `dist.android.path` and `dist.android.class`; the official loader can load this PluginBuilder from an external plugin. No modified APK or separately installed bridge is required by this source contract. This is NOT proof that this bridge runs on the user's phone. Missing bridge, context or expected module = fail closed, with no plaintext fallback storage.
 
 ## Features and consents
 
@@ -74,7 +74,7 @@ NOT verified: AndroidKeyStore/AtomicFile on a device, real Android stop/reload, 
 Disable the automatic modes, then use “Remove key” (Settings > API key; it also cancels transfers and clears local transcripts) before uninstalling the plugin. The vault and the Keystore alias may survive uninstalling the plugin alone. No forensic erasure promise. Clear the clipboard if a result was copied; messages already published are not removed automatically.
 
 The `legacy` channel keeps 0.1.0, as well as the original download:
-https://github.com/Anezium/valenced-elevenlabs-transcription/releases/download/v0.1.0/anezium.elevenlabs-transcription@0.1.0.zip
+https://github.com/Anezium/valenced-transcript/releases/download/v0.1.0/anezium.valenced-transcript@0.1.0.zip
 
 A downgrade may require manual version selection depending on the host; it is not tested here. Do not delete data to work around an error.
 
@@ -88,6 +88,6 @@ Node >=22.18 (verified 22.21.1), Python >=3.11. Local toolchain only, see V020_T
     node scripts/audit-dev.mjs
     npm audit --audit-level=high
 
-Output: `dist/anezium.elevenlabs-transcription@0.2.2.zip`. `verify` does not modify the public index. The official CLI generates the index from the ZIPs and the explicit channels in repo.config.json. PREVIEW_020.md documents the distribution checks. V020_TECHNICAL.md and V020_DIAGNOSTIC.md keep the history of the steps, not the current authorization state; these engineering documents are still in French.
+Output: `dist/anezium.valenced-transcript@0.2.2.zip`. `verify` does not modify the public index. The official CLI generates the index from the ZIPs and the explicit channels in repo.config.json. PREVIEW_020.md documents the distribution checks. V020_TECHNICAL.md and V020_DIAGNOSTIC.md keep the history of the steps, not the current authorization state; these engineering documents are still in French.
 
 GPL-3.0-only, without warranty; attributions in NOTICE, external APIs and pinned vendored sources. No official affiliation with Discord, Valenced, ElevenLabs, Google, OpenAI, Groq, Mistral AI or Deepgram.

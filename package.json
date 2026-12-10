@@ -1,5 +1,5 @@
 {
-  "name": "valenced-elevenlabs-transcription",
+  "name": "valenced-transcript",
   "version": "0.3.0",
   "private": true,
   "license": "GPL-3.0-only",
@@ -9,7 +9,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "tsc -p tsconfig.test.json && node --test build/tests/tests/*.test.js",
     "build:cli": "tsc -p vendor/cli/tsconfig.json",
-    "bundle": "node vendor/cli/dist/main.js build elevenlabs-transcription",
+    "bundle": "node vendor/cli/dist/main.js build valenced-transcript",
     "test:lifecycle": "node --test tests/lifecycle.test.mjs tests/client.test.mjs tests/ui.test.mjs tests/consent-revocation.test.mjs tests/consent-write-race.test.mjs tests/auto-boundaries.test.mjs tests/settings-redesign.test.mjs",
     "build:native": "python3 scripts/build-native.py",
     "package": "node scripts/package-dev.mjs",

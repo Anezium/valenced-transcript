@@ -1,6 +1,6 @@
 {
-  "name": "Anezium — ElevenLabs Transcription (experimental)",
-  "description": "ElevenLabs voice-message transcription for Valenced. Not yet verified on a physical Android device; ElevenLabs costs possible.",
+  "name": "Anezium — Valenced Transcript (experimental)",
+  "description": "Voice-message transcription for Valenced (ElevenLabs, Gemini, OpenAI, Groq, Mistral, Deepgram). Not yet verified on a physical Android device; provider costs possible.",
   "channels": {
     "anezium.elevenlabs-transcription": {
       "latest": "0.2.2",

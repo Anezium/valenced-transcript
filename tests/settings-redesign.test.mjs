@@ -116,7 +116,7 @@ test('disabled automatic switches say why; reasons are in the sublabel',async()=
 
 test('About and diagnostics: collapsed with the version; expanded rows are label/value; privacy text is the group description',async()=>{
  const h=clientHost();const rt=await h.ready();
- const manifest=JSON.parse(readFileSync('plugins/elevenlabs-transcription/manifest.json','utf8'));
+ const manifest=JSON.parse(readFileSync('plugins/valenced-transcript/manifest.json','utf8'));
  assert.equal(row(h,'About and diagnostics').subLabel,`v${manifest.version}`);assert.equal(rows(h).some(r=>r.label==='Discord build'),false);
  rt.toggle('openStatus');
  assert.equal(row(h,'Verification').subLabel,'Not yet verified on a device');assert.equal(row(h,'Discord build').subLabel,'Supported');assert.equal(row(h,'Limits').subLabel,'8 MiB, 5 min');

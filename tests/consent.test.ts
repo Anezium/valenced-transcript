@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULT_MANUAL, DEFAULT_SETUP, ManualConsent, PreferenceStore, normalizeManual } from '../plugins/elevenlabs-transcription/js/consent.js';
+import { DEFAULT_MANUAL, DEFAULT_SETUP, ManualConsent, PreferenceStore, normalizeManual } from '../plugins/valenced-transcript/js/consent.js';
 // Disque et compte SYNTHÉTIQUES : prouvent la logique d’accord, pas le stockage JSON Android réel.
 interface Auto { incoming: boolean; ownReplies: boolean; external: boolean; publish: boolean; accountId: string }
 const DEFAULT_AUTO: Auto = { incoming: false, ownReplies: false, external: false, publish: false, accountId: '' };

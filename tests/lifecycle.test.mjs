@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 // Hôte synthétique : exécute le VRAI bundle, aucun runtime Android ni réseau.
-const source = readFileSync('plugins/elevenlabs-transcription/build/js/index.js', 'utf8');
+const source = readFileSync('plugins/valenced-transcript/build/js/index.js', 'utf8');
 const tick = () => new Promise(r => setImmediate(r));
 const ACTION_LABEL = 'Transcribe voice message';
 // Feuille d’appui long SYNTHÉTIQUE (un groupe éligible avec icônes + un groupe danger) : ce n’est PAS l’arbre
