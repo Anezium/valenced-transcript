@@ -28,6 +28,8 @@ fun main() = runBlocking {
         verify(runCatching { Envelope.decrypt(a.copyOf(a.size-1), key) }.isFailure)
     }
     verify(runCatching { Envelope.encrypt("invalid", key) }.isFailure)
+    verify(Envelope.decrypt(Envelope.encrypt("AQ.Ab8RN6synthetic_fixture-0000", key), key) == "AQ.Ab8RN6synthetic_fixture-0000")
+    verify(runCatching { Envelope.encrypt("AQ.Ab8RN6 synthetic_fixture", key) }.isFailure)
     // Per-provider slots: an envelope sealed for one provider never opens as another.
     val sealed = Envelope.encrypt("synthetic_fixture_key_000000", key, "anezium.transcript.vault.gemini.v1")
     verify(Envelope.decrypt(sealed, key, "anezium.transcript.vault.gemini.v1") == "synthetic_fixture_key_000000")
@@ -48,7 +50,7 @@ fun main() = runBlocking {
     val facade = Class.forName("app.anezium.transcript.TranscriptPlugin")
     val getter = facade.declaredMethods.single { java.lang.reflect.Modifier.isStatic(it.modifiers) && it.parameterCount == 0 && PluginBuilder::class.java.isAssignableFrom(it.returnType) }
     val builder = getter.invoke(null) as PluginBuilder
-    val plugin = builder.build(PluginManifest("anezium.valenced-transcript", "Test", "", "", version=Version.parse("0.3.0")))
+    val plugin = builder.build(PluginManifest("anezium.valenced-transcript", "Test", "", "", version=Version.parse("0.3.1")))
     plugin.start(scope)
     verify(handlers.keys == setOf("load", "save", "delete", "list").map { "anezium.transcript.vault.$it" }.toSet() + "anezium.transcript.auto.reserve")
     for (handler in handlers.values) verify(handler(emptyList()) == mapOf("ok" to false))

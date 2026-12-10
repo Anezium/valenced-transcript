@@ -48,7 +48,7 @@ export function compatibleClient(info: unknown): boolean {
 }
 export function validateKey(key: string): string {
   const result = key.trim();
-  if (result.length < 16 || result.length > 512 || !/^[A-Za-z0-9_-]+$/.test(result)) throw new SafeError('key', 'Enter a valid API key in the hidden field.');
+  if (result.length < 16 || result.length > 512 || !/^[A-Za-z0-9._-]+$/.test(result)) throw new SafeError('key', 'Enter a valid API key in the hidden field.');
   return result;
 }
 export function throwIfAborted(signal: AbortSignal) {

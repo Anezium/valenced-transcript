@@ -10,7 +10,7 @@ internal object Envelope {
     const val DEFAULT_AAD = "anezium.transcript.vault.v1"
     fun encrypt(value: String, key: SecretKey, label: String = DEFAULT_AAD): ByteArray {
         val aad = label.toByteArray(Charsets.UTF_8)
-        require(value.matches(Regex("[A-Za-z0-9_-]{16,512}")))
+        require(value.matches(Regex("[A-Za-z0-9._-]{16,512}")))
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, key); cipher.updateAAD(aad)
         check(cipher.iv.size == 12)
@@ -25,7 +25,7 @@ internal object Envelope {
         cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, bytes.copyOfRange(1, 13)))
         cipher.updateAAD(aad)
         val plain = cipher.doFinal(bytes.copyOfRange(13, bytes.size))
-        return try { String(plain, Charsets.UTF_8).also { check(it.matches(Regex("[A-Za-z0-9_-]{16,512}"))) } }
+        return try { String(plain, Charsets.UTF_8).also { check(it.matches(Regex("[A-Za-z0-9._-]{16,512}"))) } }
         finally { plain.fill(0) }
     }
 }

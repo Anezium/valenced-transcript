@@ -118,3 +118,8 @@ test('arbre menu : unicité, cycles, profondeur et budget', () => {
   const cycle: unknown[] = []; cycle.push(cycle); assert.equal(findUniqueSheet(cycle, type), undefined);
   assert.equal(findUniqueSheet(Array.from({ length: 400 }, () => ({})), type), undefined);
 });
+test('key format: Google AQ. keys with a dot are accepted; spaces, quotes and control characters are not', async () => {
+  const { validateKey } = await import('../plugins/valenced-transcript/js/core.js');
+  assert.equal(validateKey('AQ.Ab8RN6synthetic_fixture-000000000'), 'AQ.Ab8RN6synthetic_fixture-000000000');
+  for (const bad of ['AQ.Ab8RN6 synthetic_fixture', 'AQ.Ab8RN6"synthetic_fixture', 'AQ.Ab8RN6\nsynthetic_fixture', 'short.key']) assert.throws(() => validateKey(bad), SafeError);
+});

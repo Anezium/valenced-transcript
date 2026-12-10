@@ -51,7 +51,7 @@ internal class Vault(context: Context, provider: String) {
         return Envelope.decrypt(bytes, key(false), label)
     }
     @Synchronized fun save(value: String) {
-        require(value.matches(Regex("[A-Za-z0-9_-]{16,512}")))
+        require(value.matches(Regex("[A-Za-z0-9._-]{16,512}")))
         val payload = Envelope.encrypt(value, key(true), label)
         val output = file.startWrite()
         try { output.write(payload); file.finishWrite(output); check(load() == value) }
