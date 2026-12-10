@@ -1,19 +1,19 @@
 # Valenced Transcript
 
-> `0.3.0` (unreleased, branch `feat/multi-provider`): several speech-to-text providers instead of ElevenLabs only, a model picker per provider and a simpler settings screen. The published channels below still point to `0.2.2`.
+> `0.3.3`: several speech-to-text providers instead of ElevenLabs only, a model picker per provider, settings kept per provider and a simpler settings screen. New plugin id `anezium.valenced-transcript`; the old `anezium.elevenlabs-transcription` entry stays in the index at `0.2.2`.
 
-## Providers (0.3.0)
+## Providers
 
 | Provider | Default model | Model list refresh | Request |
 | --- | --- | --- | --- |
 | ElevenLabs | `scribe_v3` | no (curated list + custom ID) | multipart, `xi-api-key` |
-| Google Gemini | `gemini-flash-latest` | yes, `v1beta/models` | `generateContent` with inline base64 audio, `x-goog-api-key` |
+| Google Gemini | `gemini-transcribe-1` | yes, `v1beta/models` | Transcribe models: Interactions API (`v1beta/interactions`); others: `generateContent`; inline base64 audio, `x-goog-api-key` |
 | OpenAI | `gpt-4o-transcribe` | yes, `/v1/models` filtered to transcription models | multipart, Bearer |
 | Groq | `whisper-large-v3-turbo` | yes | OpenAI-compatible multipart, Bearer |
 | Mistral | `voxtral-mini-latest` | yes | multipart, Bearer |
 | Deepgram | `nova-3` | no (curated list + custom ID) | raw audio body, `Token` |
 
-Each provider has its own encrypted key slot in the Android vault (new plugin id `anezium.valenced-transcript`: keys from the old `anezium.elevenlabs-transcription` plugin are not carried over). Only the selected provider's key is loaded into memory. The model picker lists curated models; "Refresh list" asks the provider which models the saved key can use (a read-only GET, no audio); a custom model ID can also be typed. Switching provider turns off sending and automation: consent is given again for the new company. Model IDs change often: the curated lists are a starting point, the refresh is the source of truth. None of the new providers has been tested against the real API or on a device.
+Each provider has its own encrypted key slot in the Android vault (new plugin id `anezium.valenced-transcript`: keys from the old `anezium.elevenlabs-transcription` plugin are not carried over). Only the selected provider's key is loaded into memory. The model picker lists curated models; "Refresh list" asks the provider which models the saved key can use (a read-only GET, no audio); a custom model ID can also be typed. Switching provider turns off sending and automation for the new company; each provider keeps its own consents and automation, restored when you switch back (same Discord account, key still saved). Model IDs change often: the curated lists are a starting point, the refresh is the source of truth. Tested on a Galaxy S23 (Discord 352.6): install, key vault, settings, ElevenLabs transcription and publishing. The other providers have not been tested against the real API.
 
 Settings layout (mockups in `design/settings-mockups.html`): a status row, then Transcription service (Provider, Model, API key, Send audio to …), Manual transcription, Automatic transcription (collapsed) and About and diagnostics (collapsed). Provider, model and key are edited in bottom sheets.
 
@@ -29,12 +29,15 @@ Keep exactly the index already added in Valenced:
 
 https://raw.githubusercontent.com/Anezium/valenced-transcript/main/index.json
 
-The `latest` channel deliberately points to `0.2.2`, as do `testing` and `beta`. Here it designates the current stable release `0.2.2`. The host updater follows the channel registered for this repository; version 0.2.2 is higher than 0.2.1, 0.2.0-dev and 0.1.0 according to its comparator. No new index or URL change is needed. An older install from a file may not follow the repository: check its source in the plugin settings.
+The index lists two plugins: `anezium.valenced-transcript` (channels `latest`, `beta` and `testing` at `0.3.3`) and the old `anezium.elevenlabs-transcription` (still `0.2.2`). They are separate plugins: the old one does not update into the new one; install Valenced Transcript from the repository and remove the old plugin.
+
+Plugin ZIP `0.3.3` (55,073 bytes), SHA256 `7e44f0171df44f19c9af52b094e18378f64f256c910fcd8bb9cb67fbe4b5b5ee`:
+https://github.com/Anezium/valenced-transcript/releases/download/v0.3.3/anezium.valenced-transcript@0.3.3.zip An older install from a file may not follow the repository: check its source in the plugin settings.
 
 In Settings > Valenced > Plugins, refresh the repositories, then check the proposed update and confirm it. A reload may be necessary. None of these steps has been performed on a phone for this publication; the exact presentation depends on the host.
 
 Alternative, plugin ZIP without extraction:
-https://github.com/Anezium/valenced-transcript/releases/download/v0.2.2/anezium.valenced-transcript@0.2.2.zip
+https://github.com/Anezium/valenced-transcript/releases/download/v0.2.2/anezium.elevenlabs-transcription@0.2.2.zip
 
 The source ZIP is NOT installable as a plugin. SHA256 of the plugin ZIP (47,328 bytes):
 `fcf170039e2a02f5bce0c9503cea040173933dfdf62a9f3e3f99b8449e774ec1`.
