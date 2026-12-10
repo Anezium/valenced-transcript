@@ -60,7 +60,7 @@ test('provider sheet: radio list of six services with key state; switching withd
  assert.equal(rt.diagnostics.provider,'gemini');assert.equal(rt.key,'');assert.equal(rt.diagnostics.keySet,false);
  assert.deepEqual(rt.consent.mode(),{external:false,publish:false});assert.equal(rt.diagnostics.incoming,false);assert.equal(h.prefs.incoming,false);
  assert.deepEqual(h.prefs.setup,{provider:'gemini',models:{}});assert(h.calls.includes('hide'));
- assert.equal(row(h,'Provider').subLabel,'Gemini');assert.equal(row(h,'Model').subLabel,'Gemini Flash (latest)');
+ assert.equal(row(h,'Provider').subLabel,'Gemini');assert.equal(row(h,'Model').subLabel,'Gemini Transcribe 1');
  assert(switches(h).some(s=>s.label==='Send audio to Gemini'));
  await rt.setKey('synthetic_gemini_key_222222');assert.equal(rt.key,'synthetic_gemini_key_222222');
  // back to ElevenLabs: its own key comes back from its own slot

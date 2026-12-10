@@ -160,3 +160,16 @@ test('provider-named HTTP errors never echo the key', async () => {
   const f = setup([{ status: 401, text: JSON.stringify({ error: KEY }) }]);
   await assert.rejects(f.transport.upload(audio('file:///f'), { provider: 'gemini', model: 'gemini-flash-latest', key: KEY }, new AbortController().signal), (e: unknown) => e instanceof SafeError && /Gemini key rejected/.test(e.message) && !e.message.includes(KEY));
 });
+test('gemini transcribe models: Interactions API, inline audio, store:false, verbatim; text from model_output steps', async () => {
+  const f = setup([{ text: JSON.stringify({ id: 'i1', status: 'completed', steps: [{ type: 'model_output', content: [{ type: 'text', text: 'Salut, ça va ?' }] }] }) }]);
+  assert.equal(await f.transport.upload(audio('file:///private/fixture'), { provider: 'gemini', model: 'gemini-transcribe-1', key: KEY }, new AbortController().signal), 'Salut, ça va ?');
+  const req = f.requests[0]!;
+  assert.equal(req.url, 'https://generativelanguage.googleapis.com/v1beta/interactions');
+  assert.deepEqual(req.headers, { 'x-goog-api-key': KEY, 'content-type': 'application/json' });
+  assert.deepEqual(JSON.parse(req.body as string), { model: 'gemini-transcribe-1', store: false, input: [{ type: 'audio', data: 'AQID', mime_type: 'audio/ogg' }], generation_config: { transcription_config: { language_codes: [], mode: { type: 'verbatim' } } } });
+  const empty = setup([{ text: JSON.stringify({ status: 'failed', steps: [] }) }]);
+  await assert.rejects(empty.transport.upload(audio('file:///f'), { provider: 'gemini', model: 'gemini-3.5-transcribe', key: KEY }, new AbortController().signal), (e: unknown) => e instanceof SafeError && /failed/.test(e.message));
+  // the model list keeps dedicated transcription models even without generateContent, never the live ones
+  const g = setup([{ text: JSON.stringify({ models: [{ name: 'models/gemini-transcribe-1', supportedGenerationMethods: [] }, { name: 'models/gemini-transcribe-live-1', supportedGenerationMethods: [] }] }) }]);
+  assert.deepEqual((await g.transport.models('gemini', KEY, new AbortController().signal)).map(m => m.id), ['gemini-transcribe-1']);
+});

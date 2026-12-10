@@ -51,9 +51,11 @@ export const PROVIDERS: Record<ProviderId, ProviderInfo> = {
   },
   gemini: {
     id: 'gemini', name: 'Gemini', company: 'Google', keyHint: 'aistudio.google.com → Get API key',
-    defaultModel: 'gemini-flash-latest',
+    defaultModel: 'gemini-transcribe-1',
     models: [
-      { id: 'gemini-flash-latest', label: 'Gemini Flash (latest)', note: 'Fast, low cost' },
+      { id: 'gemini-transcribe-1', label: 'Gemini Transcribe 1', note: 'Dedicated speech-to-text model' },
+      { id: 'gemini-3.5-transcribe', label: 'Gemini 3.5 Transcribe', note: 'Previous speech-to-text model' },
+      { id: 'gemini-flash-latest', label: 'Gemini Flash (latest)', note: 'General model, prompted to transcribe' },
       { id: 'gemini-flash-lite-latest', label: 'Gemini Flash-Lite (latest)', note: 'Cheapest' },
       { id: 'gemini-pro-latest', label: 'Gemini Pro (latest)', note: 'Most capable, slower' },
       { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash', note: 'Pinned version' },
@@ -63,7 +65,9 @@ export const PROVIDERS: Record<ProviderId, ProviderInfo> = {
       parse: payload => list(record(payload)?.models).map(record).flatMap(item => {
         const name = typeof item?.name === 'string' ? item.name.replace(/^models\//, '') : '';
         const methods = list(item?.supportedGenerationMethods);
-        if (!name.startsWith('gemini') || !MODEL_ID.test(name) || !methods.includes('generateContent')) return [];
+        if (!name.startsWith('gemini') || !MODEL_ID.test(name)) return [];
+        // Dedicated transcription models go through the Interactions API; others must support generateContent.
+        if (!geminiTranscribeModel(name) && !methods.includes('generateContent')) return [];
         if (/(tts|image|embedding|live|native-audio|computer-use|robotics)/.test(name)) return [];
         const label = typeof item?.displayName === 'string' && item.displayName.length <= 80 ? item.displayName : name;
         return [{ id: name, label, note: name }];
@@ -110,6 +114,8 @@ export const PROVIDERS: Record<ProviderId, ProviderInfo> = {
 export const PROVIDER_IDS = Object.keys(PROVIDERS) as ProviderId[];
 export const DEFAULT_PROVIDER: ProviderId = 'elevenlabs';
 
+/** Gemini's dedicated speech-to-text models (gemini-transcribe-1, gemini-3.5-transcribe) use the Interactions API. */
+export function geminiTranscribeModel(model: string) { return /transcribe/.test(model) && !/live/.test(model); }
 export function isProvider(value: unknown): value is ProviderId { return typeof value === 'string' && Object.prototype.hasOwnProperty.call(PROVIDERS, value); }
 export function validModelId(value: unknown): value is string { return typeof value === 'string' && MODEL_ID.test(value); }
 export function validateModel(value: string): string {
@@ -155,7 +161,26 @@ export function uploadSpec(credential: Credential, mime: string): UploadSpec {
     case 'openai': return { ...multipart('https://api.openai.com/v1/audio/transcriptions', bearer(key), [['model', model], ['response_format', 'json']]), parse: textField };
     case 'groq': return { ...multipart('https://api.groq.com/openai/v1/audio/transcriptions', bearer(key), [['model', model], ['response_format', 'json']]), parse: textField };
     case 'mistral': return { ...multipart('https://api.mistral.ai/v1/audio/transcriptions', bearer(key), [['model', model]]), parse: textField };
-    case 'gemini': return {
+    case 'gemini': if (geminiTranscribeModel(model)) return {
+      url: 'https://generativelanguage.googleapis.com/v1beta/interactions',
+      headers: { 'x-goog-api-key': key, 'Content-Type': 'application/json' },
+      // store:false: stateless call, the request is not kept for later retrieval.
+      body: { kind: 'json', build: data => ({
+        model, store: false,
+        input: [{ type: 'audio', data, mime_type: mime === 'audio/opus' ? 'audio/ogg' : mime }],
+        generation_config: { transcription_config: { language_codes: [], mode: { type: 'verbatim' } } },
+      }) },
+      parse: payload => {
+        const steps = list(record(payload)?.steps).map(record).filter(step => step?.type === undefined || step.type === 'model_output');
+        const text = steps.flatMap(step => list(step?.content).map(record)).filter(item => typeof item?.text === 'string' && (item.type === undefined || item.type === 'text')).map(item => item!.text as string).join('');
+        if (!text.trim()) {
+          const state = record(payload)?.status;
+          throw new SafeError('response', typeof state === 'string' && /^[a-z_]{1,40}$/.test(state) ? `Gemini returned no transcript (${state}).` : 'Gemini returned no transcript.');
+        }
+        return text.trim();
+      },
+    };
+    return {
       url: `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
       headers: { 'x-goog-api-key': key, 'Content-Type': 'application/json' },
       body: { kind: 'json', build: data => ({
