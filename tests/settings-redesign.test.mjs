@@ -59,7 +59,7 @@ test('provider sheet: radio list of six services with key state; switching withd
  options.find(o=>o.label==='Gemini').onPress();await tick();await tick();
  assert.equal(rt.diagnostics.provider,'gemini');assert.equal(rt.key,'');assert.equal(rt.diagnostics.keySet,false);
  assert.deepEqual(rt.consent.mode(),{external:false,publish:false});assert.equal(rt.diagnostics.incoming,false);assert.equal(h.prefs.incoming,false);
- assert.deepEqual(h.prefs.setup,{provider:'gemini',models:{}});assert(h.calls.includes('hide'));
+ assert.deepEqual(h.prefs.setup.provider,'gemini');assert.deepEqual(h.prefs.setup.models,{});assert(h.calls.includes('hide'));
  assert.equal(row(h,'Provider').subLabel,'Gemini');assert.equal(row(h,'Model').subLabel,'Gemini Transcribe 1');
  assert(switches(h).some(s=>s.label==='Send audio to Gemini'));
  await rt.setKey('synthetic_gemini_key_222222');assert.equal(rt.key,'synthetic_gemini_key_222222');
@@ -69,13 +69,31 @@ test('provider sheet: radio list of six services with key state; switching withd
  h.stop();await tick();
 });
 
+test('each provider keeps its consents: switching away withdraws them, switching back restores them (same account, key present)',async()=>{
+ const h=clientHost();const rt=await h.ready();
+ await rt.consent.set('external',true);await rt.consent.set('publish',true);await rt.auto.configure({incoming:false,ownReplies:true});
+ await rt.selectProvider('gemini');
+ assert.deepEqual(rt.consent.mode(),{external:false,publish:false});assert.equal(rt.diagnostics.ownReplies,false);
+ assert.deepEqual(h.prefs.setup.profiles.elevenlabs,{external:true,publish:true,incoming:false,ownReplies:true,accountId:h.prefs.manual.accountId});
+ // Gemini has no key yet: nothing to restore, nothing granted
+ await rt.setKey('synthetic_gemini_key_222222');await rt.consent.set('external',true);
+ await rt.selectProvider('elevenlabs');
+ assert.deepEqual(rt.consent.mode(),{external:true,publish:true});assert.equal(rt.diagnostics.ownReplies,true);assert.equal(rt.diagnostics.incoming,false);
+ assert.deepEqual(h.prefs.setup.profiles.gemini,{external:true,publish:false,incoming:false,ownReplies:false,accountId:h.prefs.manual.accountId});
+ await rt.selectProvider('gemini');assert.deepEqual(rt.consent.mode(),{external:true,publish:false});assert.equal(rt.diagnostics.ownReplies,false);
+ // a provider whose key was removed gets nothing back
+ await rt.forget();await rt.selectProvider('elevenlabs');await rt.selectProvider('gemini');
+ assert.deepEqual(rt.consent.mode(),{external:false,publish:false});
+ h.stop();await tick();
+});
+
 test('model sheet: curated list, pick persists per provider, refresh merges API models, custom id validated',async()=>{
  const h=clientHost();const rt=await h.ready();
  const sheet=await settingsSheet(h,'Model');
  assert(sheet().some(x=>x.type==='Header'&&x.props.title==='ElevenLabs model'));
  assert.deepEqual(sheetRows(h,sheet).map(o=>o.label),['Scribe v3','Scribe v2','Scribe v1']); // ElevenLabs: no refresh row
  sheetRows(h,sheet).find(o=>o.label==='Scribe v1').onPress();await tick();
- assert.equal(rt.diagnostics.model,'scribe_v1');assert.deepEqual(h.prefs.setup,{provider:'elevenlabs',models:{elevenlabs:'scribe_v1'}});assert.equal(rt.credential().model,'scribe_v1');
+ assert.equal(rt.diagnostics.model,'scribe_v1');assert.equal(h.prefs.setup.provider,'elevenlabs');assert.deepEqual(h.prefs.setup.models,{elevenlabs:'scribe_v1'});assert.equal(rt.credential().model,'scribe_v1');
  await rt.selectProvider('openai');await rt.setKey('synthetic_openai_key_333333');
  rt.transport.models=async(provider,key)=>{assert.equal(provider,'openai');assert.equal(key,'synthetic_openai_key_333333');return [{id:'gpt-transcribe',label:'gpt-transcribe'}]};
  const openai=await settingsSheet(h,'Model');

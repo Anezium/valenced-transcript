@@ -14,17 +14,26 @@ test('merge keeps curated models first and drops duplicates; labels fall back to
 });
 test('setup normalization: unknown provider and malformed models fall back to defaults', () => {
   assert.deepEqual(normalizeSetup(undefined), DEFAULT_SETUP);
-  assert.deepEqual(normalizeSetup({ provider: 'evil', models: { gemini: 'gemini-3-flash-preview', openai: '../x', evil: 'y' } }), { provider: 'elevenlabs', models: { gemini: 'gemini-3-flash-preview' } });
-  assert.equal(selectedModel({ provider: 'deepgram', models: {} }), 'nova-3');
-  assert.equal(selectedModel({ provider: 'gemini', models: { gemini: 'gemini-2.5-flash' } }), 'gemini-2.5-flash');
+  assert.deepEqual(normalizeSetup({ provider: 'evil', models: { gemini: 'gemini-3-flash-preview', openai: '../x', evil: 'y' } }), { provider: 'elevenlabs', models: { gemini: 'gemini-3-flash-preview' }, profiles: {} });
+  assert.equal(selectedModel({ provider: 'deepgram', models: {}, profiles: {} }), 'nova-3');
+  assert.equal(selectedModel({ provider: 'gemini', models: { gemini: 'gemini-2.5-flash' }, profiles: {} }), 'gemini-2.5-flash');
+});
+test('setup normalization keeps per-provider profiles bound to an account; publish needs external', () => {
+  const setup = normalizeSetup({ provider: 'gemini', models: {}, profiles: {
+    elevenlabs: { external: true, publish: true, incoming: false, ownReplies: true, accountId: '42' },
+    gemini: { external: false, publish: true, incoming: 'yes', ownReplies: false, accountId: '7' },
+    openai: { external: true, publish: true, accountId: '' }, evil: { external: true, accountId: '1' } } });
+  assert.deepEqual(setup.profiles, {
+    elevenlabs: { external: true, publish: true, incoming: false, ownReplies: true, accountId: '42' },
+    gemini: { external: false, publish: false, incoming: false, ownReplies: false, accountId: '7' } });
 });
 test('setup is kept by automatic and manual writes; setup writes keep both consent families', async () => {
   let doc: Record<string, unknown> = { incoming: true, manual: { external: true, publish: false, accountId: '1' }, setup: { provider: 'gemini', models: { gemini: 'gemini-pro-latest' } } };
   const store = new PreferenceStore<{ incoming: boolean }>({ async get() { return doc as never; }, async set(value) { doc = JSON.parse(JSON.stringify(value)); } }, { incoming: false });
-  assert.deepEqual(await store.loadSetup(), { provider: 'gemini', models: { gemini: 'gemini-pro-latest' } });
-  await store.automation.set({ incoming: false }, true); assert.deepEqual(doc.setup, { provider: 'gemini', models: { gemini: 'gemini-pro-latest' } });
-  await store.writeManual({ external: false, publish: false, accountId: '1' }); assert.deepEqual(doc.setup, { provider: 'gemini', models: { gemini: 'gemini-pro-latest' } });
-  await store.writeSetup({ provider: 'openai', models: { openai: 'whisper-1' } });
-  assert.deepEqual(doc, { incoming: false, manual: { external: false, publish: false, accountId: '1' }, setup: { provider: 'openai', models: { openai: 'whisper-1' } } });
+  assert.deepEqual(await store.loadSetup(), { provider: 'gemini', models: { gemini: 'gemini-pro-latest' }, profiles: {} });
+  await store.automation.set({ incoming: false }, true); assert.deepEqual(doc.setup, { provider: 'gemini', models: { gemini: 'gemini-pro-latest' }, profiles: {} });
+  await store.writeManual({ external: false, publish: false, accountId: '1' }); assert.deepEqual(doc.setup, { provider: 'gemini', models: { gemini: 'gemini-pro-latest' }, profiles: {} });
+  await store.writeSetup({ provider: 'openai', models: { openai: 'whisper-1' }, profiles: {} });
+  assert.deepEqual(doc, { incoming: false, manual: { external: false, publish: false, accountId: '1' }, setup: { provider: 'openai', models: { openai: 'whisper-1' }, profiles: {} } });
   assert.equal(JSON.stringify(doc).includes('synthetic_key'), false);
 });

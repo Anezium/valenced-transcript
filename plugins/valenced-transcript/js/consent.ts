@@ -6,14 +6,27 @@ import { DEFAULT_PROVIDER, PROVIDERS, PROVIDER_IDS, isProvider, validModelId } f
 import type { ProviderId } from './providers.js';
 
 /** Selected service and the model picked for each service. No key ever lives here. */
-export interface SetupRecord { provider: ProviderId; models: Partial<Record<ProviderId, string>> }
-export const DEFAULT_SETUP: SetupRecord = { provider: DEFAULT_PROVIDER, models: {} };
+/** Consents a provider had when the user switched away from it, restored when they switch back. */
+export interface ProviderProfile { external: boolean; publish: boolean; incoming: boolean; ownReplies: boolean; accountId: string }
+export interface SetupRecord { provider: ProviderId; models: Partial<Record<ProviderId, string>>; profiles: Partial<Record<ProviderId, ProviderProfile>> }
+export const DEFAULT_SETUP: SetupRecord = { provider: DEFAULT_PROVIDER, models: {}, profiles: {} };
+function normalizeProfile(value: unknown): ProviderProfile | undefined {
+  if (value === null || typeof value !== 'object') return undefined;
+  const x = value as Record<string, unknown>;
+  const accountId = typeof x.accountId === 'string' && /^\d{1,22}$/.test(x.accountId) ? x.accountId : '';
+  if (!accountId) return undefined;
+  const external = x.external === true;
+  return { external, publish: external && x.publish === true, incoming: x.incoming === true, ownReplies: x.ownReplies === true, accountId };
+}
 export function normalizeSetup(value: unknown): SetupRecord {
   const x = value !== null && typeof value === 'object' ? value as Record<string, unknown> : {};
   const raw = x.models !== null && typeof x.models === 'object' ? x.models as Record<string, unknown> : {};
   const models: Partial<Record<ProviderId, string>> = {};
   for (const id of PROVIDER_IDS) { const model = raw[id]; if (validModelId(model)) models[id] = model; }
-  return { provider: isProvider(x.provider) ? x.provider : DEFAULT_PROVIDER, models };
+  const rawProfiles = x.profiles !== null && typeof x.profiles === 'object' ? x.profiles as Record<string, unknown> : {};
+  const profiles: Partial<Record<ProviderId, ProviderProfile>> = {};
+  for (const id of PROVIDER_IDS) { const profile = normalizeProfile(rawProfiles[id]); if (profile) profiles[id] = profile; }
+  return { provider: isProvider(x.provider) ? x.provider : DEFAULT_PROVIDER, models, profiles };
 }
 export function selectedModel(setup: SetupRecord, provider: ProviderId = setup.provider): string {
   return setup.models[provider] ?? PROVIDERS[provider].defaultModel;
@@ -42,7 +55,7 @@ export class PreferenceStore<A extends object> {
   private writes = 0;
   private auto?: A;
   private manual: ManualConsentRecord = { ...DEFAULT_MANUAL };
-  private setup: SetupRecord = { ...DEFAULT_SETUP, models: {} };
+  private setup: SetupRecord = { ...DEFAULT_SETUP, models: {}, profiles: {} };
   constructor(private readonly raw: RawStorage<A>, private readonly defaults: A) {}
   private split(doc: Doc<A> | undefined) {
     const record = { ...(doc ?? {}) } as unknown as Record<string, unknown>;
@@ -81,7 +94,7 @@ export class PreferenceStore<A extends object> {
     });
   }
   loadSetup(): Promise<SetupRecord> { return this.read().then(parts => parts.setup); }
-  currentSetup(): SetupRecord { return { provider: this.setup.provider, models: { ...this.setup.models } }; }
+  currentSetup(): SetupRecord { return { provider: this.setup.provider, models: { ...this.setup.models }, profiles: { ...this.setup.profiles } }; }
   writeSetup(setup: SetupRecord): Promise<void> {
     const next = normalizeSetup(setup);
     return this.enqueue(async () => {

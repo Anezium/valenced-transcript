@@ -30,7 +30,7 @@ import { REFUSAL_MESSAGES, flattenChildren, planInsertion } from './menu.js';
 const SHEET_KEY = 'anezium-valenced-transcript';
 const SETTINGS_SHEET_KEY = 'anezium-stt-settings';
 const ACTION_LABEL = 'Transcribe voice message';
-const PLUGIN_VERSION = '0.3.2';
+const PLUGIN_VERSION = '0.3.3';
 // Nom d’asset que le host Valenced d3e17fe utilise lui-même (HermesVersionSetting). Sa présence dans le
 // client 352.6 installé reste à vérifier sur appareil : résolution via API host, refus fermé sinon.
 const ICON_ASSET = 'TranscriptOutlineIcon';
@@ -132,19 +132,33 @@ class Runtime {
   async refreshSaved() {
     try { const saved = await savedProviders(); if (this.alive) this.update({ saved }); } catch { /* status only: the picker shows "Unknown" */ }
   }
-  /** Switching service withdraws every sending consent: they were given for the previous company. */
+  /**
+   * Switching service withdraws every sending consent: they were given for the previous company.
+   * What the old provider had is kept in its profile and given back when the user returns to it,
+   * for the same account and only when its key is still there.
+   */
   async selectProvider(id: ProviderId) {
     if (!this.alive || id === this.diagnostics.provider) return;
     this.catalogJob?.abort(); this.update({ catalog: '', catalogError: '' });
     this.auto?.invalidate(); this.engine.cancelAll(); this.engine.clearResults();
-    const previous = this.keys; const setup = { ...this.store.currentSetup(), provider: id };
+    const previous = this.keys; const old = this.diagnostics.provider; const account = currentAccount();
+    const mode = this.consent.mode();
+    const setup = this.store.currentSetup(); setup.provider = id;
+    if (account) setup.profiles = { ...setup.profiles, [old]: { external: mode.external, publish: mode.publish, incoming: this.diagnostics.incoming, ownReplies: this.diagnostics.ownReplies, accountId: account } };
+    const restore = setup.profiles[id];
     previous.suspend();
     this.applySetup(setup);
     const withdrawals: Promise<unknown>[] = [];
-    if (this.consent.mode().external) withdrawals.push(this.consent.set('external', false));
+    if (mode.external) withdrawals.push(this.consent.set('external', false));
     if (this.diagnostics.incoming || this.diagnostics.ownReplies) withdrawals.push(this.auto?.configure({ incoming: false, ownReplies: false }) ?? Promise.resolve());
     const results = await Promise.allSettled([...withdrawals, this.store.writeSetup(setup), this.keys.resume()]);
     if (results.some(r => r.status === 'rejected')) throw new SafeError('setup', 'Service switched for this session, but not every change was saved. Check the settings again.');
+    if (!restore || !this.alive || this.diagnostics.provider !== id || !this.keys.key || restore.accountId !== currentAccount()) return;
+    try {
+      if (restore.external) await this.consent.set('external', true);
+      if (restore.external && restore.publish) await this.consent.set('publish', true);
+      if ((restore.incoming || restore.ownReplies) && this.diagnostics.autoReady) await this.auto?.configure({ incoming: restore.incoming, ownReplies: restore.ownReplies });
+    } catch { throw new SafeError('setup', `Switched to ${PROVIDERS[id].name}, but its previous settings could not all be restored. Turn them on again.`); }
   }
   async selectModel(model: string) {
     const id = validateModel(model);
@@ -254,7 +268,7 @@ function ProviderSheet({ rt }: { rt: Runtime }) {
     void rt.selectProvider(id).then(closeSettingsSheet, e => { if (rt.alive) setError(safeMessage(e)); }).finally(() => { if (rt.alive) setBusy(false); });
   };
   return <SheetFrame title="Provider" subtitle="Each provider uses its own API key.">
-    <RadioList value={d.provider} options={options} onChange={choose} disabled={busy || !rt.alive} description="Switching turns sending off: allow it again for the new provider." />
+    <RadioList value={d.provider} options={options} onChange={choose} disabled={busy || !rt.alive} description="Each provider keeps its own settings: switching back restores them." />
     {!!error && <Note tone="critical" alert>{error}</Note>}
   </SheetFrame>;
 }
