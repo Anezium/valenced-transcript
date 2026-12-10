@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULT_MANUAL, ManualConsent, PreferenceStore, normalizeManual } from '../plugins/elevenlabs-transcription/js/consent.js';
+import { DEFAULT_MANUAL, DEFAULT_SETUP, ManualConsent, PreferenceStore, normalizeManual } from '../plugins/elevenlabs-transcription/js/consent.js';
 // Disque et compte SYNTHÉTIQUES : prouvent la logique d’accord, pas le stockage JSON Android réel.
 interface Auto { incoming: boolean; ownReplies: boolean; external: boolean; publish: boolean; accountId: string }
 const DEFAULT_AUTO: Auto = { incoming: false, ownReplies: false, external: false, publish: false, accountId: '' };
@@ -37,7 +37,7 @@ test('closed by default; grants exposed only after write; publish requires exter
   await Promise.resolve(); assert.deepEqual(f.consent.mode(), { external: false, publish: false });
   release(); await grant;
   assert.deepEqual(f.consent.mode(), { external: true, publish: false });
-  assert.deepEqual(f.disk, { ...DEFAULT_AUTO, manual: { external: true, publish: false, accountId: '10' } });
+  assert.deepEqual(f.disk, { ...DEFAULT_AUTO, manual: { external: true, publish: false, accountId: '10' }, setup: DEFAULT_SETUP });
   // publish alone is never effective without external; the write stays closed too
   const g = fixture(); await g.consent.load(); await g.consent.set('publish', true);
   assert.deepEqual(g.consent.mode(), { external: false, publish: false });
@@ -79,10 +79,10 @@ test('automation replace preserves manual consent; manual write preserves automa
   const f = fixture({ ...DEFAULT_AUTO, incoming: true, external: true, accountId: '10' }); await f.consent.load();
   const loaded = await f.store.automation.get(); assert.equal(loaded.incoming, true);
   await f.consent.set('external', true);
-  assert.deepEqual(f.disk, { ...DEFAULT_AUTO, incoming: true, external: true, accountId: '10', manual: { external: true, publish: false, accountId: '10' } });
+  assert.deepEqual(f.disk, { ...DEFAULT_AUTO, incoming: true, external: true, accountId: '10', manual: { external: true, publish: false, accountId: '10' }, setup: DEFAULT_SETUP });
   const auto: Auto = { incoming: false, ownReplies: true, external: true, publish: true, accountId: '10' };
   await f.store.automation.set(auto, true);
-  assert.deepEqual(f.disk, { ...auto, manual: { external: true, publish: false, accountId: '10' } });
+  assert.deepEqual(f.disk, { ...auto, manual: { external: true, publish: false, accountId: '10' }, setup: DEFAULT_SETUP });
   // A read that started before a write and resolves after it must not overwrite the newer state.
   const releaseRead = f.holdRead();
   const stale = f.store.load();

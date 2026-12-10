@@ -1,7 +1,7 @@
 // Pur : aucune dépendance Discord, aucun accès réseau implicite.
+import type { Credential } from './providers.js';
 export const MAX_BYTES = 8 * 1024 * 1024;
 export const MAX_SECONDS = 300;
-export const ENDPOINT = 'https://api.elevenlabs.io/v1/speech-to-text';
 export const CACHE_DIR = 'anezium-elevenlabs-stt';
 export const MIME = new Set(['audio/ogg', 'audio/opus', 'audio/mp4', 'audio/mpeg', 'audio/webm', 'audio/wav', 'audio/x-m4a']);
 export class SafeError extends Error {
@@ -48,16 +48,18 @@ export function compatibleClient(info: unknown): boolean {
 }
 export function validateKey(key: string): string {
   const result = key.trim();
-  if (result.length < 16 || result.length > 512 || !/^[A-Za-z0-9_-]+$/.test(result)) throw new SafeError('key', 'Enter a valid ElevenLabs API key in the hidden field.');
+  if (result.length < 16 || result.length > 512 || !/^[A-Za-z0-9_-]+$/.test(result)) throw new SafeError('key', 'Enter a valid API key in the hidden field.');
   return result;
 }
 export function throwIfAborted(signal: AbortSignal) {
   if (signal.aborted) throw new SafeError('cancelled', 'Operation cancelled. If the upload had started, billing is still possible.');
 }
 export interface Download { bytes: ArrayBuffer; finalURL: string; mime: string }
+/** Cached audio file handed to a provider: multipart providers send the file URI, others the bytes. */
+export interface Audio { uri: string; bytes: ArrayBuffer; mime: string }
 export interface Transport {
   download(target: Target, signal: AbortSignal): Promise<Download>;
-  upload(uri: string, mime: string, key: string, signal: AbortSignal): Promise<string>;
+  upload(audio: Audio, credential: Credential, signal: AbortSignal): Promise<string>;
 }
 export interface Files {
   prepare(): Promise<void>;
@@ -87,11 +89,11 @@ export class Transcriber {
     const item = this.results.get(this.identity(t));
     return item?.fingerprint === this.fingerprint(t) ? item.text : undefined;
   }
-  run(target: Target, key: string, confirmed: boolean, phase: (phase: Phase) => void = () => {}): Promise<string> {
+  run(target: Target, credential: Credential, confirmed: boolean, phase: (phase: Phase) => void = () => {}): Promise<string> {
     if (this.stopped) return Promise.reject(new SafeError('stopped', 'Plugin stopped.'));
     if (this.cleanupFailed) return Promise.reject(new SafeError('cleanup', 'Cache not cleaned: stop and restart the plugin.'));
-    let t: Target; let secret: string;
-    try { t = validateTarget(target); if (confirmed !== true) throw new SafeError('consent', 'Transfer confirmation required.'); secret = validateKey(key); }
+    let t: Target; let secret: Credential;
+    try { t = validateTarget(target); if (confirmed !== true) throw new SafeError('consent', 'Transfer confirmation required.'); secret = { provider: credential?.provider, model: credential?.model, key: validateKey(credential?.key ?? '') }; }
     catch (e) { return Promise.reject(e); }
     const identity = this.identity(t);
     const pending = this.active.get(identity);
@@ -109,11 +111,11 @@ export class Transcriber {
         this.results.set(identity, { fingerprint: this.fingerprint(t), text });
       }
       return text;
-    }).finally(() => { this.active.delete(identity); secret = ''; });
+    }).finally(() => { this.active.delete(identity); secret.key = ''; });
     this.active.set(identity, { controller, promise });
     return promise;
   }
-  private async perform(t: Target, key: string, signal: AbortSignal, name: string, phase: (phase: Phase) => void) {
+  private async perform(t: Target, credential: Credential, signal: AbortSignal, name: string, phase: (phase: Phase) => void) {
     let writeAttempted = false;
     try {
       throwIfAborted(signal);
@@ -128,11 +130,10 @@ export class Transcriber {
       const uri = await this.files.write(name, audio.bytes); throwIfAborted(signal);
       if (!/^file:\/\//.test(uri)) throw new SafeError('file', 'The local audio cache is not available.');
       phase('upload'); this.attempted.add(this.identity(t));
-      const text = await this.transport.upload(uri, t.mime, key, signal); throwIfAborted(signal);
-      if (typeof text !== 'string' || !text.trim() || text.length > 100000) throw new SafeError('response', 'The ElevenLabs response does not contain a usable transcript.');
+      const text = await this.transport.upload({ uri, bytes: audio.bytes, mime: t.mime }, credential, signal); throwIfAborted(signal);
+      if (typeof text !== 'string' || !text.trim() || text.length > 100000) throw new SafeError('response', 'The response does not contain a usable transcript.');
       return text;
     } finally {
-      key = '';
       if (writeAttempted) {
         try { await this.files.remove(name); this.residual.delete(name); }
         catch { this.cleanupFailed = true; throw new SafeError('cleanup', 'Unable to delete the audio cache. Stop and restart the plugin before retrying.'); }

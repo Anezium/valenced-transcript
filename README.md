@@ -1,4 +1,23 @@
-# ElevenLabs Transcription for Valenced
+# Voice Transcription for Valenced
+
+> `0.3.0` (unreleased, branch `feat/multi-provider`): several speech-to-text providers instead of ElevenLabs only, a model picker per provider and a simpler settings screen. The published channels below still point to `0.2.2`.
+
+## Providers (0.3.0)
+
+| Provider | Default model | Model list refresh | Request |
+| --- | --- | --- | --- |
+| ElevenLabs | `scribe_v2` | no (curated list + custom ID) | multipart, `xi-api-key` |
+| Google Gemini | `gemini-flash-latest` | yes, `v1beta/models` | `generateContent` with inline base64 audio, `x-goog-api-key` |
+| OpenAI | `gpt-4o-transcribe` | yes, `/v1/models` filtered to transcription models | multipart, Bearer |
+| Groq | `whisper-large-v3-turbo` | yes | OpenAI-compatible multipart, Bearer |
+| Mistral | `voxtral-mini-latest` | yes | multipart, Bearer |
+| Deepgram | `nova-3` | no (curated list + custom ID) | raw audio body, `Token` |
+
+Each provider has its own encrypted key slot in the Android vault (the 0.2.x ElevenLabs slot is reused as-is, so an existing key keeps working). Only the selected provider's key is loaded into memory. The model picker lists curated models; "Refresh list" asks the provider which models the saved key can use (a read-only GET, no audio); a custom model ID can also be typed. Switching provider turns off sending and automation: consent is given again for the new company. Model IDs change often: the curated lists are a starting point, the refresh is the source of truth. None of the new providers has been tested against the real API or on a device.
+
+Settings layout (mockups in `design/settings-mockups.html`): a status row, then Transcription service (Provider, Model, API key, Send audio to …), Manual transcription, Automatic transcription (collapsed) and About and diagnostics (collapsed). Provider, model and key are edited in bottom sheets.
+
+## 0.2.2 and earlier
 
 Version `0.2.2`, experimental, NOT validated on Android and NOT validated end to end with ElevenLabs/Discord. This release is not a device certification. Versions `0.1.0`, `0.2.0-dev` and `0.2.1` remain available, with their tags and assets untouched.
 
@@ -36,7 +55,7 @@ The same ZIP includes `index.js` AND `elevenlabs.jar` containing DEX. The manife
 
 ## Privacy and limits
 
-A local result is not local processing: the audio is sent to ElevenLabs, potentially paid. Scribe v2, retention/cost depending on the provider plan; no zero-retention promise. Permission from the people concerned is required. Application caps: 8 MiB / 5 minutes; in-memory cache of 10 results, automatic queue of 8 pending + 1 active, 3 attempts/minute.
+A local result is not local processing: the audio is sent to the selected provider (ElevenLabs, Google, OpenAI, Groq, Mistral or Deepgram), potentially paid. Retention/cost depending on the provider plan; no zero-retention promise. Permission from the people concerned is required. Application caps: 8 MiB / 5 minutes; in-memory cache of 10 results, automatic queue of 8 pending + 1 active, 3 attempts/minute.
 
 Keystore protection concerns data at rest, not isolation between plugins of the same UID/process, nor a hardware guarantee. The key stays in memory during processing. Cache cleanup in finally and at startup; a failed purge = fail closed. No Discord token is added to the audio/STT transport. The RN/XHR transport guarantees neither prior native blocking of every redirect nor a strict memory cap before allocation.
 
@@ -71,4 +90,4 @@ Node >=22.18 (verified 22.21.1), Python >=3.11. Local toolchain only, see V020_T
 
 Output: `dist/anezium.elevenlabs-transcription@0.2.2.zip`. `verify` does not modify the public index. The official CLI generates the index from the ZIPs and the explicit channels in repo.config.json. PREVIEW_020.md documents the distribution checks. V020_TECHNICAL.md and V020_DIAGNOSTIC.md keep the history of the steps, not the current authorization state; these engineering documents are still in French.
 
-GPL-3.0-only, without warranty; attributions in NOTICE, external APIs and pinned vendored sources. No official affiliation with Discord, Valenced or ElevenLabs.
+GPL-3.0-only, without warranty; attributions in NOTICE, external APIs and pinned vendored sources. No official affiliation with Discord, Valenced, ElevenLabs, Google, OpenAI, Groq, Mistral AI or Deepgram.

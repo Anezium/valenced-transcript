@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 export const tick = () => new Promise(resolve => setImmediate(resolve));
-export const ACTION_LABEL = 'Transcribe with ElevenLabs';
+export const ACTION_LABEL = 'Transcribe voice message';
 const source=readFileSync('plugins/elevenlabs-transcription/build/js/index.js','utf8');
 const element=(type,props={})=>({type,props});
 // Executes the real bundle. Every store, disk bridge, HTTP, STT endpoint, icon registry and the long-press
 // sheet tree are SYNTHETIC/offline. The sheet fixture below is NOT an observed device tree: it only exercises
 // the insertion policy (one eligible icon group + one danger group).
 export function clientHost({prefs={},missing=[],purge=true,sheet,icons={TranscriptOutlineIcon:function SyntheticTranscriptIcon(){}},assets={}}={}) {
- let clock=1800000000000, key=null, preference={...prefs}, me='10', selected='1', permitted=true, rt, opened, sheetComponent;
+ const keys=new Map(); let clock=1800000000000, preference={...prefs}, me='10', selected='1', permitted=true, rt, opened, sheetComponent;
  let failStorage=false, failReply=false, network=0, beforeSave=async()=>{};const calls=[], posts=[], changes=new Set(),cleanups=[], callbacks=new Map(),finders=new Map(),records=new Map(),reservations=new Set();
  class Clock extends Date { static now(){return clock} }
  const React={createElement:(type,props,...children)=>element(type,{...props,children}),cloneElement:(el,props,...children)=>element(el.type,{...el.props,...props,children}),isValidElement:x=>!!x?.type&&!!x.props,useState:x=>[typeof x==='function'?x():x,()=>{}],useEffect:()=>{}};
@@ -27,7 +27,9 @@ export function clientHost({prefs={},missing=[],purge=true,sheet,icons={Transcri
  react:{React,ReactJSXRuntime:{jsx:element,jsxs:element,Fragment:'Fragment'},ReactNative:{AppState:{addEventListener(_,fn){changes.add(fn);return {remove(){changes.delete(fn)}}}},Pressable:'Pressable',ScrollView:'ScrollView',Text:'Text',TextInput:'TextInput',View:'View'}},externals:{ReactNativeClipboard:{Clipboard:{setString(){throw Error('No clipboard in automation')}}}},
  discord:{common:{flux:{Dispatcher:dispatcher}},flux:{Stores:stores},design:{Design:{ActionSheet:'ActionSheet',ActionSheetRow,TableRow:ActionSheetRow,TableRowGroup:'Group',TableSwitchRow:'TableSwitchRow',BottomSheetTitleHeader:'Header',Button:'Button',Text:'Text',Stack:'Stack',Card:'Card'}},actions:{ActionSheetActionCreators:actions},native:{FileModule:{async writeFile(_storage,path){return '/private/cache/'+path},async clearFolder(){return purge},getConstants:()=>({CacheDirPath:'/private/cache'}),async fileExists(){return false},async removeFile(){}},ClientInfoModule:{getConstants:()=>({Version:'352.6',Build:'352206',ReleaseChannel:'canaryRelease'})}}},
  modules:{native:{async callNativeMethod(name,args){
-  if(name.endsWith('.load'))return {ok:true,key};if(name.endsWith('.save')){key=args[0];return {ok:true}};if(name.endsWith('.delete')){key=null;return {ok:true}};
+  // One synthetic vault slot per provider; the first argument names the provider.
+  if(name.endsWith('.list'))return {ok:true,providers:[...keys.keys()]};
+  if(name.endsWith('.load'))return {ok:true,key:keys.get(args[0])??null};if(name.endsWith('.save')){keys.set(args[0],args[1]);return {ok:true}};if(name.endsWith('.delete')){keys.delete(args[0]);return {ok:true}};
   if(name==='anezium.elevenlabs.auto.reserve'){calls.push('reserve');const id=args[0];if(reservations.has(id))return {ok:true,reserved:false};reservations.add(id);return {ok:true,reserved:true}}throw Error('unknown bridge')
  }},finders:{filters:{withName:x=>x,withProps:x=>x},getModules(filter,fn){
   if(!finders.has(filter))finders.set(filter,new Set());finders.get(filter).add(fn);
@@ -48,7 +50,7 @@ export function clientHost({prefs={},missing=[],purge=true,sheet,icons={Transcri
  function stop(){cleanups.splice(0).reverse().forEach(fn=>fn())}
  function voice(offset=1,own=false){return {id:String((BigInt(clock+offset)-1420070400000n)<<22n),channel_id:'1',state:'SENT',flags:8192,content:'',author:{id:own?me:'20'},attachments:[{id:'3',url:'https://cdn.discordapp.com/attachments/1/3/a.ogg',size:3,duration_secs:1,content_type:'audio/ogg'}]}}
  async function emit(record,type='MESSAGE_CREATE',extra={}) {if(record)records.set(`${record.channel_id}/${record.id}`,record);await dispatcher.dispatch({type,...extra,...(record?{message:record}:{})});await tick();await rt?.auto?.idle();await tick()}
- async function ready(){start();await tick();await rt.setKey('synthetic_key_fixture_000000');await tick();rt.engine.run=async(target,secret,confirmed)=>{assert.equal(secret,rt.key);assert.equal(confirmed,true);calls.push('stt');return 'Texte synthétique @everyone <@123>'};return rt}
+ async function ready(){start();await tick();await rt.setKey('synthetic_key_fixture_000000');await tick();rt.engine.run=async(target,secret,confirmed)=>{assert.equal(secret.key,rt.key);assert.equal(secret.provider,rt.diagnostics.provider);assert.equal(confirmed,true);calls.push('stt');return 'Texte synthétique @everyone <@123>'};return rt}
  return {ready,start,stop,emit,voice,calls,posts,RowManager,originalRow,stores,records,reservations,changes,callbacks,finders,HTTP,definition,sheets,tools,ActionSheetRow,element,collect,flat,menu,findRow,groups,
   get rt(){return rt},get opened(){return opened},get sheet(){return sheetComponent},get prefs(){return preference},get network(){return network},clock:(delta=1)=>clock+=delta,account:id=>me=id,channel:id=>selected=id,permission:v=>permitted=v,failStorage:v=>failStorage=v,failReply:v=>failReply=v,
   discover(name,value){for(const fn of finders.get(name)??[])fn(value)},beforeSave:fn=>beforeSave=fn,

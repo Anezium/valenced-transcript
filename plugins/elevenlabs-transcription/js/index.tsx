@@ -17,17 +17,20 @@ import type { Files, Phase, Target } from './core.js';
 import { XHRTransport } from './transport.js';
 import type { ElementLike } from './tree.js';
 import { KeyState } from './key-state.js';
-import { nativeVault } from './vault.js';
+import { savedProviders, vaultFor } from './vault.js';
+import { PROVIDERS, PROVIDER_IDS, mergeModels, modelLabel, validateModel } from './providers.js';
+import type { Credential, ModelInfo, ProviderId } from './providers.js';
 import { ClientAutomation, DEFAULT_AUTO } from './client.js';
 import type { AutoPreferences } from './client.js';
 import type { AutoMode } from './automation.js';
-import { DEFAULT_MANUAL, ManualConsent, PreferenceStore } from './consent.js';
-import type { ManualConsentRecord, ManualKind } from './consent.js';
+import { DEFAULT_MANUAL, DEFAULT_SETUP, ManualConsent, PreferenceStore, selectedModel } from './consent.js';
+import type { ManualConsentRecord, ManualKind, SetupRecord } from './consent.js';
 import { REFUSAL_MESSAGES, flattenChildren, planInsertion } from './menu.js';
 
 const SHEET_KEY = 'anezium-elevenlabs-transcription';
-const ACTION_LABEL = 'Transcribe with ElevenLabs';
-const PLUGIN_VERSION = '0.2.2';
+const SETTINGS_SHEET_KEY = 'anezium-stt-settings';
+const ACTION_LABEL = 'Transcribe voice message';
+const PLUGIN_VERSION = '0.3.0';
 // Nom d’asset que le host Valenced d3e17fe utilise lui-même (HermesVersionSetting). Sa présence dans le
 // client 352.6 installé reste à vérifier sur appareil : résolution via API host, refus fermé sinon.
 const ICON_ASSET = 'TranscriptOutlineIcon';
@@ -38,13 +41,16 @@ let previousStop: Promise<void> = Promise.resolve();
 const secretInputStyle = { color: '#f3f4f7', backgroundColor: '#30333e', padding: 12, borderRadius: 8, minHeight: 48 } as const;
 type IconComponent = NonNullable<ReturnType<typeof lookupGeneratedIconComponent>>;
 type ResolvedIcon = { IconComponent: IconComponent } | { source: number };
-type Document = AutoPreferences & { manual: ManualConsentRecord };
+type Document = AutoPreferences & { manual: ManualConsentRecord; setup: SetupRecord };
 interface Storage { get(): Promise<Document>; set(value: Document, replace: true): Promise<void> }
 interface Diagnostics {
   compatible: boolean; ready: boolean; candidates: number; menu: boolean; problem: string; keySet: boolean; last: string;
   autoReady: boolean; incoming: boolean; ownReplies: boolean; autoProblem: string;
   placement: string; manualExternal: boolean; manualPublish: boolean;
-  autoStatus: string; uiError: string; uiErrorAt: '' | 'key' | 'manual' | 'auto'; openAuto: boolean; openStatus: boolean; openPrivacy: boolean;
+  autoStatus: string; uiError: string; uiErrorAt: '' | 'key' | 'manual' | 'auto' | 'service'; openAuto: boolean; openStatus: boolean; openPrivacy: boolean;
+  provider: ProviderId; model: string; saved: ProviderId[]; catalog: '' | 'loading' | 'done'; catalogError: string;
+  /** Provider whose key was refused (HTTP 401) since it was saved. */
+  rejected: ProviderId | '';
 }
 function currentAccount(): string {
   try {
@@ -55,14 +61,20 @@ function currentAccount(): string {
 }
 class Runtime {
   alive = true;
-  keys = new KeyState(nativeVault, () => this.update({ keySet: !!this.keys.key }));
+  vaults = new Map<ProviderId, KeyState>(PROVIDER_IDS.map(id => [id, new KeyState(vaultFor(id), () => this.keyChanged(id))]));
+  /** Key state of the selected service. Other services' keys are never loaded into memory. */
+  get keys() { return this.vaults.get(this.diagnostics.provider)!; }
   get key() { return this.keys.key; }
+  catalogs = new Map<ProviderId, ModelInfo[]>();
+  private catalogJob?: AbortController;
+  transport: XHRTransport;
   listeners = new Set<() => void>();
   diagnostics: Diagnostics = {
     compatible: false, ready: false, candidates: 0, menu: false, problem: '', keySet: false, last: 'No transfer yet',
     autoReady: false, incoming: false, ownReplies: false, autoProblem: '',
     placement: 'No voice message menu opened yet.', manualExternal: false, manualPublish: false,
     autoStatus: '', uiError: '', uiErrorAt: '', openAuto: false, openStatus: false, openPrivacy: false,
+    provider: DEFAULT_SETUP.provider, model: selectedModel(DEFAULT_SETUP), saved: [], catalog: '', catalogError: '', rejected: '',
   };
   auto?: ClientAutomation;
   engine: Transcriber;
@@ -100,17 +112,66 @@ class Runtime {
         }
       },
     };
-    this.engine = new Transcriber(new XHRTransport({ xhr: () => new XMLHttpRequest(), form: () => new FormData() as never }), files);
+    this.transport = new XHRTransport({ xhr: () => new XMLHttpRequest(), form: () => new FormData() as never });
+    this.engine = new Transcriber(this.transport, files);
+  }
+  private keyChanged(id: ProviderId) {
+    const key = this.vaults.get(id)?.key ?? '';
+    const saved = key ? [...new Set([...this.diagnostics.saved, id])] : this.diagnostics.saved;
+    this.update({ saved, ...(id === this.diagnostics.provider ? { keySet: !!key } : {}) });
+  }
+  get service() { return PROVIDERS[this.diagnostics.provider]; }
+  serviceName() { return this.service.name; }
+  credential(): Credential | undefined {
+    const key = this.key;
+    return key ? { provider: this.diagnostics.provider, model: this.diagnostics.model, key } : undefined;
+  }
+  models(): ModelInfo[] { return mergeModels(this.diagnostics.provider, this.catalogs.get(this.diagnostics.provider) ?? []); }
+  modelName() { return modelLabel(this.diagnostics.provider, this.diagnostics.model, this.catalogs.get(this.diagnostics.provider)); }
+  applySetup(setup: SetupRecord) { this.update({ provider: setup.provider, model: selectedModel(setup), keySet: !!this.vaults.get(setup.provider)?.key }); }
+  async refreshSaved() {
+    try { const saved = await savedProviders(); if (this.alive) this.update({ saved }); } catch { /* status only: the picker shows "Unknown" */ }
+  }
+  /** Switching service withdraws every sending consent: they were given for the previous company. */
+  async selectProvider(id: ProviderId) {
+    if (!this.alive || id === this.diagnostics.provider) return;
+    this.catalogJob?.abort(); this.update({ catalog: '', catalogError: '' });
+    this.auto?.invalidate(); this.engine.cancelAll(); this.engine.clearResults();
+    const previous = this.keys; const setup = { ...this.store.currentSetup(), provider: id };
+    previous.suspend();
+    this.applySetup(setup);
+    const withdrawals: Promise<unknown>[] = [];
+    if (this.consent.mode().external) withdrawals.push(this.consent.set('external', false));
+    if (this.diagnostics.incoming || this.diagnostics.ownReplies) withdrawals.push(this.auto?.configure({ incoming: false, ownReplies: false }) ?? Promise.resolve());
+    const results = await Promise.allSettled([...withdrawals, this.store.writeSetup(setup), this.keys.resume()]);
+    if (results.some(r => r.status === 'rejected')) throw new SafeError('setup', 'Service switched for this session, but not every change was saved. Check the settings again.');
+  }
+  async selectModel(model: string) {
+    const id = validateModel(model);
+    const setup = this.store.currentSetup(); setup.models = { ...setup.models, [this.diagnostics.provider]: id };
+    this.engine.clearResults(); this.update({ model: id });
+    await this.store.writeSetup(setup);
+  }
+  /** Fetches the service's model list with the saved key. Read-only call, nothing is uploaded. */
+  async refreshModels() {
+    const provider = this.diagnostics.provider; const key = this.key;
+    this.catalogJob?.abort(); const job = new AbortController(); this.catalogJob = job;
+    this.update({ catalog: 'loading', catalogError: '' });
+    try {
+      const models = await this.transport.models(provider, key, job.signal);
+      if (!this.alive || job.signal.aborted || provider !== this.diagnostics.provider) return;
+      this.catalogs.set(provider, models); this.update({ catalog: 'done' });
+    } catch (e) { if (this.alive && !job.signal.aborted) this.update({ catalog: '', catalogError: safeMessage(e) }); }
   }
   update(update: Partial<Diagnostics>) { this.diagnostics = { ...this.diagnostics, ...update }; for (const notify of this.listeners) notify(); }
   /** Mise à jour différée depuis un rendu (patch du menu) : évite un setState pendant le rendu d’un autre composant. */
   defer(update: Partial<Diagnostics>) { void Promise.resolve().then(() => { if (this.alive) this.update(update); }); }
-  pause() { this.auto?.pause(); this.keys.suspend(); this.engine.cancelAll(); this.engine.clearResults(); }
-  async forget() { this.auto?.invalidate(); this.engine.cancelAll(); this.engine.clearResults(); await this.keys.delete(); this.update({ last: 'Key removed' }); }
-  async setKey(value: string) { if (!this.alive) throw new SafeError('stopped', 'Plugin stopped.'); this.auto?.invalidate(); this.engine.cancelAll(); this.engine.clearResults(); await this.keys.save(value); }
+  pause() { this.auto?.pause(); this.catalogJob?.abort(); for (const keys of this.vaults.values()) keys.suspend(); this.engine.cancelAll(); this.engine.clearResults(); }
+  async forget() { this.auto?.invalidate(); this.engine.cancelAll(); this.engine.clearResults(); const provider = this.diagnostics.provider; await this.keys.delete(); this.update({ last: 'Key removed', saved: this.diagnostics.saved.filter(id => id !== provider) }); }
+  async setKey(value: string) { if (!this.alive) throw new SafeError('stopped', 'Plugin stopped.'); this.auto?.invalidate(); this.engine.cancelAll(); this.engine.clearResults(); const provider = this.diagnostics.provider; await this.keys.save(value); if (this.diagnostics.rejected === provider) this.update({ rejected: '' }); }
   notifyAuto(autoReady: boolean, mode: AutoMode, autoProblem?: string, autoStatus?: string) { this.update({ autoReady, incoming: mode.incoming, ownReplies: mode.ownReplies, autoStatus: autoStatus ?? '', ...(autoProblem !== undefined ? { autoProblem } : {}) }); }
   /** Error shown in the status banner and inline under the section that raised it; a section only clears its own error. */
-  setUiError(uiError: string, at: 'key' | 'manual' | 'auto') { if (!uiError) { if (this.diagnostics.uiErrorAt === at) this.update({ uiError: '', uiErrorAt: '' }); } else if (this.alive) this.update({ uiError, uiErrorAt: at }); }
+  setUiError(uiError: string, at: 'key' | 'manual' | 'auto' | 'service') { if (!uiError) { if (this.diagnostics.uiErrorAt === at) this.update({ uiError: '', uiErrorAt: '' }); } else if (this.alive) this.update({ uiError, uiErrorAt: at }); }
   toggle(section: 'openAuto' | 'openStatus' | 'openPrivacy') { this.update({ [section]: !this.diagnostics[section] }); }
 }
 let runtime: Runtime | undefined;
@@ -138,6 +199,7 @@ function KeyEditor({ rt, onDone, onCancel }: { rt: Runtime; onDone?(): void; onC
     return () => subscription.remove();
   }, [rt]);
   const { Button, Card, Stack } = Design;
+  const name = rt.serviceName();
   const save = () => {
     const value = entry; setEntry(''); setError(''); setSaving(true);
     void rt.setKey(value).then(() => {
@@ -147,62 +209,141 @@ function KeyEditor({ rt, onDone, onCancel }: { rt: Runtime; onDone?(): void; onC
     }).catch(e => { if (rt.alive) setError(safeMessage(e)); }).finally(() => { if (rt.alive) setSaving(false); });
   };
   return <Stack spacing={8}>
-    <Note>Stored encrypted on this device and excluded from backups.</Note>
-    <Card><TextInput accessibilityLabel="API key (hidden)" placeholder="API key" placeholderTextColor="#adb2c4" value={entry} onChangeText={setEntry} secureTextEntry autoCorrect={false} autoCapitalize="none" autoComplete="off" textContentType="none" importantForAutofill="no" contextMenuHidden style={secretInputStyle} editable={rt.alive && !saving} /></Card>
+    <Card><TextInput accessibilityLabel={`${name} API key (hidden)`} placeholder={`${name} API key`} placeholderTextColor="#adb2c4" value={entry} onChangeText={setEntry} secureTextEntry autoCorrect={false} autoCapitalize="none" autoComplete="off" textContentType="none" importantForAutofill="no" contextMenuHidden style={secretInputStyle} editable={rt.alive && !saving} /></Card>
+    <Note>Encrypted with Android Keystore, stays on this device, excluded from backups.</Note>
     <Button text={d.keySet ? 'Replace key' : 'Save key'} variant="primary" loading={saving} disabled={!entry.trim() || !rt.alive || saving} onPress={save} />
     {onCancel && <Button text="Cancel" variant="tertiary" disabled={saving} onPress={() => { setEntry(''); setError(''); onCancel(); }} />}
     {!!error && <Note tone="critical" alert>{error}</Note>}
   </Stack>;
 }
-/** Computed one-line state at the top of the screen: replaces the former intro paragraph and surfaces unsupported builds. */
+/** Value shown at the end of a row: native trailing text when the build has it, subLabel otherwise. */
+function valueProps(value: string): { trailing?: ReactNode; subLabel?: string } {
+  const Trailing = Design.TableRow?.TrailingText;
+  return Trailing ? { trailing: <Trailing text={value} /> } : { subLabel: value };
+}
+function openSettingsSheet(rt: Runtime, component: FC<{ rt: Runtime }>) {
+  if (!rt.alive) return;
+  try { ActionSheetActionCreators.openLazy(Promise.resolve({ default: component }), SETTINGS_SHEET_KEY, { rt }, 'stack'); }
+  catch { rt.setUiError('This screen cannot open on this build.', 'service'); }
+}
+const closeSettingsSheet = () => { try { ActionSheetActionCreators.hideActionSheet(SETTINGS_SHEET_KEY); } catch { /* already closed */ } };
+/** Radio list with the native radio rows; plain rows marked "Selected" if this build lacks them. */
+function RadioList<T extends string>({ title, description, value, options, onChange, disabled }: { title?: string; description?: string; value: T; options: { value: T; label: string; subLabel?: string }[]; onChange(value: T): void; disabled?: boolean }) {
+  const { TableRadioGroup, TableRadioRow, TableRowGroup, TableRow } = Design;
+  if (TableRadioGroup && TableRadioRow) return <TableRadioGroup title={title} description={description} value={value} onChange={(next: T) => { if (!disabled && next !== value) onChange(next); }}>
+    {options.map(option => <TableRadioRow key={option.value} label={option.label} subLabel={option.subLabel} value={option.value} disabled={disabled} />)}
+  </TableRadioGroup>;
+  return <TableRowGroup title={title} description={description}>
+    {options.map(option => <TableRow key={option.value} label={option.label} subLabel={option.value === value ? [option.subLabel, 'Selected'].filter(Boolean).join(' · ') : option.subLabel} disabled={disabled} onPress={() => { if (!disabled && option.value !== value) onChange(option.value); }} />)}
+  </TableRowGroup>;
+}
+function SheetFrame({ title, subtitle, children }: { title: string; subtitle?: string; children: ReactNode }) {
+  const { ActionSheet, BottomSheetTitleHeader, Stack } = Design;
+  return <ActionSheet>
+    <BottomSheetTitleHeader title={title} subtitle={subtitle} />
+    <ScrollView style={{ maxHeight: 560 }} contentContainerStyle={{ padding: 16, paddingBottom: 24 }} keyboardShouldPersistTaps="handled">
+      <Stack spacing={16}>{children}</Stack>
+    </ScrollView>
+  </ActionSheet>;
+}
+function ProviderSheet({ rt }: { rt: Runtime }) {
+  const d = useRuntime(rt)!; const [busy, setBusy] = useState(false); const [error, setError] = useState('');
+  const options = PROVIDER_IDS.map(id => ({ value: id, label: PROVIDERS[id].name, subLabel: d.saved.includes(id) ? 'Key saved' : 'No key' }));
+  const choose = (id: ProviderId) => {
+    setBusy(true); setError('');
+    void rt.selectProvider(id).then(closeSettingsSheet, e => { if (rt.alive) setError(safeMessage(e)); }).finally(() => { if (rt.alive) setBusy(false); });
+  };
+  return <SheetFrame title="Provider" subtitle="Each provider uses its own API key.">
+    <RadioList value={d.provider} options={options} onChange={choose} disabled={busy || !rt.alive} description="Switching turns sending off: allow it again for the new provider." />
+    {!!error && <Note tone="critical" alert>{error}</Note>}
+  </SheetFrame>;
+}
+function ModelSheet({ rt }: { rt: Runtime }) {
+  const d = useRuntime(rt)!; const [custom, setCustom] = useState(''); const [error, setError] = useState('');
+  const service = rt.service;
+  const options = rt.models().map(model => ({ value: model.id, label: model.label, subLabel: model.note ?? model.id }));
+  if (!options.some(option => option.value === d.model)) options.push({ value: d.model, label: d.model, subLabel: 'Custom model ID' });
+  const choose = (model: string) => { setError(''); void rt.selectModel(model).then(closeSettingsSheet, e => { if (rt.alive) setError(safeMessage(e)); }); };
+  const refresh = d.catalog === 'loading' ? 'Loading…' : d.catalogError ? d.catalogError : d.catalog === 'done' ? 'List updated' : !d.keySet ? `Add a ${service.name} key first` : 'Ask the provider which models your key can use';
+  const { TableRowGroup, TableRow, Button, Card, Stack } = Design;
+  return <SheetFrame title={`${service.name} model`} subtitle={`Current: ${rt.modelName()}`}>
+    <RadioList title="Models" value={d.model} options={options} onChange={choose} disabled={!rt.alive} />
+    {service.catalog && <TableRowGroup>
+      <TableRow label={`Refresh list from ${service.company}`} subLabel={refresh} variant={d.catalogError ? 'danger' : 'default'} disabled={!rt.alive || !d.keySet || d.catalog === 'loading'} onPress={() => { void rt.refreshModels(); }} />
+    </TableRowGroup>}
+    <Stack spacing={8}>
+      <Note>Or type a model ID from the {service.name} documentation.</Note>
+      <Card><TextInput accessibilityLabel="Custom model ID" placeholder={service.defaultModel} placeholderTextColor="#adb2c4" value={custom} onChangeText={setCustom} autoCorrect={false} autoCapitalize="none" style={secretInputStyle} editable={rt.alive} /></Card>
+      <Button text="Use this model ID" variant="secondary" disabled={!custom.trim() || !rt.alive} onPress={() => { const value = custom; setCustom(''); choose(value); }} />
+    </Stack>
+    {!!error && <Note tone="critical" alert>{error}</Note>}
+  </SheetFrame>;
+}
+function KeySheet({ rt }: { rt: Runtime }) {
+  const d = useRuntime(rt)!; const [deleting, setDeleting] = useState(false); const [error, setError] = useState('');
+  const { TableRowGroup, TableRow } = Design;
+  return <SheetFrame title={`${rt.serviceName()} API key`} subtitle={rt.service.keyHint}>
+    <KeyEditor rt={rt} onDone={closeSettingsSheet} onCancel={closeSettingsSheet} />
+    {/* Also shown when a key is stored but not in memory (failed deletion, locked vault): removal stays retryable. */}
+    {(d.keySet || d.saved.includes(d.provider)) && <TableRowGroup>
+      <TableRow label="Remove key" subLabel={deleting ? 'Removing…' : undefined} variant="danger" disabled={deleting || !rt.alive} onPress={() => {
+        setDeleting(true); setError('');
+        void rt.forget().then(closeSettingsSheet, e => { if (rt.alive) setError(safeMessage(e)); }).finally(() => { if (rt.alive) setDeleting(false); });
+      }} />
+    </TableRowGroup>}
+    {!!error && <Note tone="critical" alert>{error}</Note>}
+  </SheetFrame>;
+}
+/** One status row, always first: what works, or the one thing to do next. */
 function StatusSection({ rt }: { rt: Runtime }) {
   const d = useRuntime(rt)!;
-  const manual = rt.consent.mode();
-  let tone: 'default' | 'critical' = 'default'; let text: string;
-  if (!d.compatible) { tone = 'critical'; text = 'Not available on this Discord build. See Status and about for details.'; }
-  else if (d.problem) { tone = 'critical'; text = d.problem; }
-  else if (!d.keySet) text = 'Step 1: add your API key.';
-  else if (!manual.external) text = 'Step 2: turn on Send audio to ElevenLabs.';
-  else text = `Ready. Long-press a voice message, then choose ${ACTION_LABEL}.`;
+  const name = rt.serviceName(); const manual = rt.consent.mode();
+  let label: string; let subLabel: string; let danger = false; let onPress: (() => void) | undefined;
+  if (!d.compatible) { danger = true; label = 'This Discord build isn’t supported'; subLabel = 'See About and diagnostics.'; onPress = () => { if (!d.openStatus) rt.toggle('openStatus'); }; }
+  else if (d.problem) { danger = true; label = 'Something needs attention'; subLabel = d.problem; }
+  else if (d.rejected === d.provider && d.keySet) { danger = true; label = `${name} rejected the API key`; subLabel = 'Tap to replace the key.'; onPress = () => openSettingsSheet(rt, KeySheet); }
+  else if (!d.keySet) { label = 'Add an API key to start'; subLabel = `${name} is selected. Pick another provider below if you prefer.`; }
+  else if (!manual.external) { label = 'Allow sending audio to finish'; subLabel = `Turn on “Send audio to ${name}” below.`; }
+  else { label = 'Ready'; subLabel = `Long-press a voice message, then tap ${ACTION_LABEL}.`; }
   const errors = [d.uiError, rt.consent.problem, d.autoProblem].filter((value, index, all) => !!value && all.indexOf(value) === index);
-  const { Stack } = Design;
-  return <Stack spacing={8}>
-    <Note tone={tone} alert={tone === 'critical'}>{text}</Note>
-    {errors.map(message => <Note key={message} tone="critical" alert>{message}</Note>)}
-  </Stack>;
-}
-function KeySection({ rt }: { rt: Runtime }) {
-  const d = useRuntime(rt)!; const [editing, setEditing] = useState(false); const [deleting, setDeleting] = useState(false);
   const { TableRowGroup, TableRow } = Design;
-  const vaultProblem = d.problem.startsWith('Android vault') ? d.problem : '';
+  return <TableRowGroup>
+    <TableRow label={label} subLabel={subLabel} variant={danger ? 'danger' : 'default'} arrow={!!onPress} onPress={onPress} subLabelLineClamp={4} />
+    {errors.map(message => <TableRow key={message} label="Not saved" subLabel={message} variant="danger" subLabelLineClamp={6} />)}
+  </TableRowGroup>;
+}
+function ServiceSection({ rt }: { rt: Runtime }) {
+  const d = useRuntime(rt)!; const [busy, setBusy] = useState(false);
+  const name = rt.serviceName(); const mode = rt.consent.mode();
+  const toggle = (value: boolean) => {
+    if (busy) return;
+    setBusy(true); rt.setUiError('', 'manual');
+    void rt.consent.set('external', value).catch(e => { if (rt.alive) rt.setUiError(safeMessage(e), 'manual'); }).finally(() => { if (rt.alive) setBusy(false); });
+  };
+  const keyState = !d.keySet ? 'Not set' : d.rejected === d.provider ? 'Rejected' : 'Saved';
+  const { TableRowGroup, TableRow, TableSwitchRow, Button } = Design;
   return <>
-    <TableRowGroup title="API key">
-      <TableRow label="API key" subLabel={vaultProblem || (d.keySet ? 'Saved' : 'Not set')} />
-      {!editing && <TableRow label={d.keySet ? 'Replace key' : 'Add key'} arrow disabled={!rt.alive} onPress={() => { rt.setUiError('', 'key'); setEditing(true); }} />}
-      <TableRow label="Remove key" subLabel={deleting ? 'Removing…' : undefined} variant="danger" disabled={deleting || !rt.alive} onPress={() => {
-        setDeleting(true); rt.setUiError('', 'key');
-        void rt.forget().catch(e => { if (rt.alive) rt.setUiError(safeMessage(e), 'key'); }).finally(() => { if (rt.alive) setDeleting(false); });
-      }} />
+    <TableRowGroup title="Transcription service" description="Keys are encrypted with Android Keystore and stay on this device.">
+      <TableRow label="Provider" {...valueProps(name)} arrow disabled={!rt.alive} onPress={() => openSettingsSheet(rt, ProviderSheet)} />
+      <TableRow label="Model" {...valueProps(rt.modelName())} arrow disabled={!rt.alive} onPress={() => openSettingsSheet(rt, ModelSheet)} />
+      <TableRow label="API key" {...valueProps(keyState)} arrow disabled={!rt.alive} onPress={() => { rt.setUiError('', 'key'); openSettingsSheet(rt, KeySheet); }} />
+      <TableSwitchRow label={`Send audio to ${name}`} subLabel={d.keySet || mode.external ? `Only when a transcription runs. Cost and retention depend on your ${name} plan.` : 'Add an API key first.'} accessibilityHint="Persistent consent tied to this account and provider, revocable at any time" value={mode.external} disabled={!rt.alive || busy || (!mode.external && !d.keySet)} onValueChange={toggle} />
     </TableRowGroup>
-    {editing && <KeyEditor rt={rt} onDone={() => setEditing(false)} onCancel={() => setEditing(false)} />}
+    {!d.keySet && <Button text={`Add ${name} API key`} variant="primary" disabled={!rt.alive} onPress={() => openSettingsSheet(rt, KeySheet)} />}
   </>;
 }
 function ManualSection({ rt }: { rt: Runtime }) {
-  const d = useRuntime(rt)!; const [busy, setBusy] = useState<ManualKind | ''>('');
+  useRuntime(rt); const [busy, setBusy] = useState(false);
   const mode = rt.consent.mode();
-  const toggle = (kind: ManualKind, value: boolean) => {
+  const toggle = (value: boolean) => {
     if (busy) return;
-    setBusy(kind); rt.setUiError('', 'manual');
-    void rt.consent.set(kind, value).catch(e => { if (rt.alive) rt.setUiError(safeMessage(e), 'manual'); }).finally(() => { if (rt.alive) setBusy(''); });
+    setBusy(true); rt.setUiError('', 'manual');
+    void rt.consent.set('publish', value).catch(e => { if (rt.alive) rt.setUiError(safeMessage(e), 'manual'); }).finally(() => { if (rt.alive) setBusy(false); });
   };
   const { TableRowGroup, TableSwitchRow } = Design;
-  const inline = [rt.consent.problem, d.uiErrorAt === 'manual' ? d.uiError : ''].filter((value, index, all) => !!value && all.indexOf(value) === index);
-  return <><TableRowGroup title="Manual transcription" description="Long-press a voice message to start. Nothing runs on its own.">
-    <TableSwitchRow label="Send audio to ElevenLabs" subLabel="Required to transcribe. ElevenLabs is an external service: cost possible, retention depends on your plan. You can turn this off at any time." accessibilityHint="Persistent consent tied to this account, revocable at any time" value={mode.external} disabled={!rt.alive || !!busy} onValueChange={value => toggle('external', value)} />
-    <TableSwitchRow label="Publish my transcripts" subLabel={mode.external ? 'Adds a Publish button for your own voice messages. Never other people’s voice messages.' : 'Turn on sending first.'} accessibilityHint="Requires the sending consent; revocable at any time" value={mode.publish} disabled={!rt.alive || !!busy || !mode.external} onValueChange={value => toggle('publish', value)} />
-  </TableRowGroup>
-    {inline.map(message => <Note key={message} tone="critical">{message}</Note>)}
-  </>;
+  return <TableRowGroup title="Manual transcription">
+    <TableSwitchRow label="Publish my transcripts" subLabel={mode.external ? 'Adds a Publish button under your own voice messages. Never other people’s.' : 'Turn on sending first.'} accessibilityHint="Requires the sending consent; revocable at any time" value={mode.publish} disabled={!rt.alive || busy || !mode.external} onValueChange={toggle} />
+  </TableRowGroup>;
 }
 function AutomaticSection({ rt }: { rt: Runtime }) {
   const d = useRuntime(rt)!; const [busy, setBusy] = useState(false);
@@ -213,66 +354,46 @@ function AutomaticSection({ rt }: { rt: Runtime }) {
   };
   const canEnable = d.autoReady && d.keySet;
   const reason = !d.keySet ? 'Add an API key first.' : !d.autoReady ? 'Unavailable on this build.' : '';
-  // The collapsed summary ALWAYS states the current mode, so a switch that is on is never hidden.
-  const state = d.incoming || d.ownReplies
-    ? `On: ${d.incoming && d.ownReplies ? 'others’ messages and mine' : d.incoming ? 'others’ messages' : 'my messages'}`
-    : d.autoReady ? 'Off' : 'Unavailable on this build';
+  // The collapsed row ALWAYS states the current mode, so a switch that is on is never hidden.
+  const state = d.incoming && d.ownReplies ? 'On: all' : d.incoming ? 'On: others' : d.ownReplies ? 'On: mine' : d.autoReady ? 'Off' : 'Unavailable';
   const { TableRowGroup, TableSwitchRow, TableRow } = Design;
-  return <>
-    <TableRowGroup>
-      <TableRow label="Automatic transcription" subLabel={state} arrow onPress={() => rt.toggle('openAuto')} />
-    </TableRowGroup>
-    {d.openAuto && <TableRowGroup description="New voice messages in the open chat only. Each one is sent to ElevenLabs: cost possible.">
-      <TableSwitchRow label="Transcribe others’ messages" subLabel={!d.incoming && !canEnable ? reason : 'Shown only to you. Ask the senders first.'} value={d.incoming} disabled={busy || (!d.incoming && !canEnable)} onValueChange={value => configure({ incoming: value, ownReplies: d.ownReplies })} />
-      <TableSwitchRow label="Auto-publish my transcripts" subLabel={!d.ownReplies && !canEnable ? reason : 'Posts a reply after each of your voice messages, visible to the channel’s members.'} value={d.ownReplies} disabled={busy || (!d.ownReplies && !canEnable)} onValueChange={value => configure({ incoming: d.incoming, ownReplies: value })} />
-      {(d.incoming || d.ownReplies) && <TableRow label="Turn off all automation" variant="danger" disabled={busy} onPress={() => configure({ incoming: false, ownReplies: false })} />}
-    </TableRowGroup>}
-    {!!d.autoStatus && <Note>{d.autoStatus}</Note>}
-    {d.openAuto && [d.autoProblem, d.uiErrorAt === 'auto' ? d.uiError : ''].filter((value, index, all) => !!value && all.indexOf(value) === index).map(message => <Note key={message} tone="critical">{message}</Note>)}
-  </>;
+  return <TableRowGroup title={d.openAuto ? 'Automatic transcription' : undefined} description={d.openAuto ? `New voice messages in the open chat only. Each one is sent to ${rt.serviceName()}: cost possible.` : undefined}>
+    <TableRow label={d.openAuto ? 'Hide' : 'Automatic transcription'} {...valueProps(state)} arrow onPress={() => rt.toggle('openAuto')} />
+    {d.openAuto && <TableSwitchRow label="Transcribe others’ messages" subLabel={!d.incoming && !canEnable ? reason : 'Shown only to you. Ask the senders first.'} value={d.incoming} disabled={busy || (!d.incoming && !canEnable)} onValueChange={value => configure({ incoming: value, ownReplies: d.ownReplies })} />}
+    {d.openAuto && <TableSwitchRow label="Auto-publish my transcripts" subLabel={!d.ownReplies && !canEnable ? reason : 'Posts a reply after each of your voice messages.'} value={d.ownReplies} disabled={busy || (!d.ownReplies && !canEnable)} onValueChange={value => configure({ incoming: d.incoming, ownReplies: value })} />}
+    {d.openAuto && (d.incoming || d.ownReplies) && <TableRow label="Turn off all automation" variant="danger" disabled={busy} onPress={() => configure({ incoming: false, ownReplies: false })} />}
+    {!!d.autoStatus && <TableRow label="Saving" subLabel={d.autoStatus} subLabelLineClamp={4} />}
+  </TableRowGroup>;
 }
 function StatusAboutSection({ rt }: { rt: Runtime }) {
   const d = useRuntime(rt)!;
-  const { TableRowGroup, TableRow, Stack } = Design;
-  const menu = d.placement.startsWith('Inserted') ? 'Available' : d.placement.startsWith('Refused') ? 'Not available on this build' : 'Not checked yet';
+  const { TableRowGroup, TableRow } = Design;
+  const menu = d.placement.startsWith('Inserted') ? 'Available' : d.placement.startsWith('Refused') ? 'Not available' : 'Not checked yet';
   const consents = [d.manualExternal ? 'Sending' : '', d.manualPublish ? 'Publishing' : ''].filter(Boolean).join(', ') || 'None';
-  return <>
-    <TableRowGroup>
-      <TableRow label="Status and about" arrow onPress={() => rt.toggle('openStatus')} />
-    </TableRowGroup>
+  const name = rt.serviceName();
+  return <TableRowGroup title={d.openStatus ? 'About and diagnostics' : undefined} description={d.openStatus ? `Audio is processed by ${name}, not on this device. Transcripts stay in memory and are cleared when the app goes to the background. The key vault protects keys at rest, not against other plugins in the same process.` : undefined}>
+    <TableRow label={d.openStatus ? 'Hide' : 'About and diagnostics'} {...valueProps(`v${PLUGIN_VERSION}`)} arrow onPress={() => rt.toggle('openStatus')} />
     {d.openStatus && <>
-      <TableRowGroup title="Status">
-        <TableRow label="Discord build" subLabel={d.compatible ? 'Supported' : 'Not supported'} />
-        <TableRow label="Menu action" subLabel={menu} />
-        <TableRow label="Menu details" subLabel={d.placement} />
-        <TableRow label="Cache" subLabel={d.ready ? 'Ready' : 'Not ready'} />
-        <TableRow label="Last activity" subLabel={d.last} />
-        <TableRow label="Consents in effect" subLabel={consents} />
-        <TableRow label="Problem" subLabel={d.problem || 'None'} />
-        <TableRow label="Verification" subLabel="Not yet verified on a device" />
-      </TableRowGroup>
-      <TableRowGroup title="About">
-        <TableRow label="Limits" subLabel="8 MiB, 5 min" />
-        <TableRow label="Privacy and security" arrow onPress={() => rt.toggle('openPrivacy')} />
-        <TableRow label="Version" subLabel={`${PLUGIN_VERSION}, GPL-3.0, github.com/Anezium/valenced-elevenlabs-transcription`} />
-      </TableRowGroup>
-      {d.openPrivacy && <Stack spacing={8}>
-        <Note>Your key is encrypted by Android Keystore and excluded from backups. The vault protects it at rest, not against other plugins in the same process.</Note>
-        <Note>Transcripts stay in memory and are cleared when the app goes to the background.</Note>
-        <Note>Audio is processed by ElevenLabs, not on this device. Cost and retention depend on your plan.</Note>
-      </Stack>}
+      <TableRow label="Discord build" {...valueProps(d.compatible ? 'Supported' : 'Not supported')} />
+      <TableRow label="Menu action" subLabel={`${menu}. ${d.placement}`} subLabelLineClamp={4} />
+      <TableRow label="Transcript cache" {...valueProps(d.ready ? 'Ready' : 'Not ready')} />
+      <TableRow label="Last activity" subLabel={d.last} />
+      <TableRow label="Consents in effect" {...valueProps(consents)} />
+      <TableRow label="Limits" {...valueProps('8 MiB, 5 min')} />
+      <TableRow label="License" subLabel="GPL-3.0 · github.com/Anezium/valenced-elevenlabs-transcription" />
+      <TableRow label="Verification" subLabel="Not yet verified on a device" />
     </>}
-  </>;
+  </TableRowGroup>;
 }
 export function SettingsComponent() {
-  const rt = runtime; useRuntime(rt);
+  const rt = runtime; const d = useRuntime(rt);
   const { Stack } = Design;
   return <Page spacing={0}><ScrollView keyboardShouldPersistTaps="handled"><Stack spacing={16} style={{ padding: 16, paddingBottom: 32 }}>
     {!rt && <Note tone="default">Enable the plugin to get started.</Note>}
     {rt && <StatusSection rt={rt} />}
-    {rt && <KeySection rt={rt} />}
-    {rt && <ManualSection rt={rt} />}
-    {rt && <AutomaticSection rt={rt} />}
+    {rt && <ServiceSection rt={rt} />}
+    {rt && d?.keySet && <ManualSection rt={rt} />}
+    {rt && (d?.keySet || d?.incoming || d?.ownReplies) && <AutomaticSection rt={rt} />}
     {rt && <StatusAboutSection rt={rt} />}
   </Stack></ScrollView></Page>;
 }
@@ -285,16 +406,18 @@ function TranscriptSheet({ rt, target, initialError }: { rt: Runtime; target?: T
   const [publishing, setPublishing] = useState(false); const [published, setPublished] = useState(false);
   useEffect(() => () => { if (target) rt.engine.cancel(target); }, [rt, target]);
   useEffect(() => { if (!d?.keySet || !d.manualExternal) setText(''); }, [d?.keySet, d?.manualExternal]);
-  const manual = rt.consent.mode(); const busy = phase !== '';
+  const manual = rt.consent.mode(); const busy = phase !== ''; const name = rt.serviceName();
   const enabled = !!target && rt.alive && !!d?.compatible && !!d.ready && d.menu && d.keySet && manual.external;
   const run = async () => {
     // L’accord persistant est relu au moment de l’action ; jamais déduit du mode automatique.
     if (!enabled || !target || busy || !rt.consent.mode().external) return;
     setPhase('download'); setError(''); setCopied(false);
     try {
-      const result = await rt.engine.run(target, rt.key, true, stage => { if (rt.alive) { setPhase(stage); rt.update({ last: stage === 'upload' ? 'ElevenLabs upload in progress' : 'Discord download in progress' }); } });
+      const credential = rt.credential();
+      if (!credential) throw new SafeError('key', `Add a ${name} API key first.`);
+      const result = await rt.engine.run(target, credential, true, stage => { if (rt.alive) { setPhase(stage); rt.update({ last: stage === 'upload' ? `${name} upload in progress` : 'Discord download in progress' }); } });
       if (rt.alive && rt.diagnostics.keySet && rt.consent.mode().external) { setText(result); rt.update({ last: 'Transcript received and audio cache cleaned' }); }
-    } catch (e) { if (rt.alive) { setError(safeMessage(e)); rt.update({ last: e instanceof SafeError ? `Controlled failure: ${e.code}` : 'Controlled failure' }); } }
+    } catch (e) { if (rt.alive) { setError(safeMessage(e)); rt.update({ last: e instanceof SafeError ? `Controlled failure: ${e.code}` : 'Controlled failure', ...(e instanceof SafeError && e.code === 'http-401' ? { rejected: rt.diagnostics.provider } : {}) }); } }
     finally { if (rt.alive) setPhase(''); }
   };
   const grant = (kind: ManualKind) => {
@@ -318,27 +441,27 @@ function TranscriptSheet({ rt, target, initialError }: { rt: Runtime; target?: T
         {!rt.alive && <Note tone="critical" alert>Plugin stopped.</Note>}
         {!text && !busy && <>
           {!d?.keySet && <>
-            <Note tone="default">An ElevenLabs API key is required before any transfer.</Note>
+            <Note tone="default">{`A ${name} API key is required before any transfer.`}</Note>
             <KeyEditor rt={rt} />
           </>}
           {d?.keySet && !manual.external && <>
-            <Note tone="default">Allow once: the audio of the voice messages you choose is sent to ElevenLabs (Scribe v2), an external service that may be paid, with retention depending on your plan. After that, the Transcribe button is enough, with no further confirmation. Nothing is published without a separate action. Reversible in the plugin settings.</Note>
-            <Button text="Allow sending to ElevenLabs" variant="primary" loading={granting === 'external'} disabled={!rt.alive || !!granting} onPress={() => grant('external')} />
+            <Note tone="default">{`Allow once: the audio of the voice messages you choose is sent to ${name} (${rt.modelName()}), an external service that may be paid, with retention depending on your plan. After that, the Transcribe button is enough, with no further confirmation. Nothing is published without a separate action. Reversible in the plugin settings.`}</Note>
+            <Button text={`Allow sending to ${name}`} variant="primary" loading={granting === 'external'} disabled={!rt.alive || !!granting} onPress={() => grant('external')} />
           </>}
           {d?.keySet && manual.external && <>
             <Note>Result shown here only. Only transcribe other people’s voice messages if you are allowed to share them with this provider.</Note>
             {target && rt.engine.wasAttempted(target) && <Note tone="warning" alert>An upload was already attempted for this voice message: retrying may be billed a second time, even without a result.</Note>}
-            <Note>This sends the audio of this voice message to ElevenLabs. Cost possible.</Note>
+            <Note>{`This sends the audio of this voice message to ${name}. Cost possible.`}</Note>
             <Button text={error ? 'Retry' : 'Transcribe'} variant="primary" disabled={!enabled} onPress={() => { void run(); }} />
           </>}
         </>}
         {busy && <>
-          <Text accessibilityLiveRegion="polite" variant="text-sm/medium" color="text-default">{phase === 'upload' ? 'Sending to ElevenLabs…' : 'Downloading the voice message from Discord…'}</Text>
+          <Text accessibilityLiveRegion="polite" variant="text-sm/medium" color="text-default">{phase === 'upload' ? `Sending to ${name}…` : 'Downloading the voice message from Discord…'}</Text>
           <Button text="Cancel" variant="secondary" onPress={() => { if (target) rt.engine.cancel(target); }} />
         </>}
         {!!error && <Note tone="critical" alert>{error}</Note>}
         {!!text && <>
-          <Note>ElevenLabs transcript — may contain errors. Kept in memory only.</Note>
+          <Note>{`${name} transcript — may contain errors. Kept in memory only.`}</Note>
           <Card><Text selectable variant="text-md/normal" color="text-default">{text}</Text></Card>
           <Button text={copied ? 'Copied to the Android clipboard' : 'Copy the text'} variant="secondary" disabled={!rt.alive || !d?.keySet} onPress={() => { try { Clipboard.setString(text); setCopied(true); } catch { setError('Clipboard unavailable. You can select the text instead.'); } }} />
           {own && <Note>After an uncertain send, check the channel before publishing again: a duplicate is possible. No automatic resend.</Note>}
@@ -384,7 +507,7 @@ function appendToGroup(node: unknown, group: ElementLike, row: ReactElement, dep
   return node;
 }
 export default plugin<{ jsonStorage: Document }>({
-  jsonStorage: { load: true, default: { ...DEFAULT_AUTO, manual: DEFAULT_MANUAL } },
+  jsonStorage: { load: true, default: { ...DEFAULT_AUTO, manual: DEFAULT_MANUAL, setup: DEFAULT_SETUP } },
   start({ cleanup, jsonStorage }) {
     const rt = new Runtime(jsonStorage); runtime = rt;
     let unpatch: (() => void) | undefined;
@@ -392,7 +515,7 @@ export default plugin<{ jsonStorage: Document }>({
     let appState: { remove(): void } | undefined;
     // Le cleanup est enregistré AVANT toute découverte/résolution native susceptible d’échouer.
     cleanup(() => {
-      rt.alive = false; rt.pause(); rt.keys.stop(); rt.consent.stop();
+      rt.alive = false; rt.pause(); for (const keys of rt.vaults.values()) keys.stop(); rt.consent.stop();
       try { unpatch?.(); } catch { /* pas de log sensible */ }
       try { unsubscribe?.(); } catch { /* idem */ }
       try { appState?.remove(); } catch { /* poursuivre tous les cleanups */ }
@@ -410,7 +533,8 @@ export default plugin<{ jsonStorage: Document }>({
       void rt.consent.load();
       const restoreKey = () => { void rt.keys.resume().then(() => { if (rt.alive) rt.auto?.resume(); }).catch(() => { if (rt.alive) rt.update({ problem: 'Android vault unavailable. No plaintext storage and no transfer without a key.' }); }); };
       appState = AppState.addEventListener('change', state => { if (state !== 'active') rt.pause(); else restoreKey(); });
-      restoreKey();
+      // The selected service decides which vault slot is opened, so it is read first.
+      void rt.store.loadSetup().then(setup => { if (rt.alive) rt.applySetup(setup); }, () => { if (rt.alive) rt.update({ problem: 'Settings could not be read: using ElevenLabs until a service is picked again.' }); }).finally(() => { if (rt.alive) { restoreKey(); void rt.refreshSaved(); } });
       void rt.engine.initialize().then(() => { if (rt.alive) rt.update({ ready: true }); }).catch(() => { if (rt.alive) rt.update({ ready: false, problem: 'Private cache cannot be cleared. Stop and restart the plugin.' }); });
       const candidates = new Set<unknown>();
       type LongPress = FC<{ message: unknown; channel: unknown }>;

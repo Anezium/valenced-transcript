@@ -7,6 +7,7 @@ import { AutoPipeline } from './automation.js';
 import type { AutoMode, Reply } from './automation.js';
 import { extractTarget, SafeError, throwIfAborted } from './core.js';
 import type { Target, Transcriber } from './core.js';
+import type { Credential } from './providers.js';
 import { reserveAutomaticIdentity } from './vault.js';
 
 export interface AutoPreferences { incoming: boolean; ownReplies: boolean; external: boolean; publish: boolean; accountId: string }
@@ -14,6 +15,8 @@ export const DEFAULT_AUTO: AutoPreferences = { incoming: false, ownReplies: fals
 interface Preferences { get(): Promise<AutoPreferences>; set(value: AutoPreferences, replace: true): Promise<void> }
 interface Runtime {
   alive: boolean; key: string; engine: Transcriber;
+  /** Active service, model and key, read together so they always match. */
+  credential(): Credential | undefined; serviceName(): string;
   diagnostics: { compatible: boolean; ready: boolean };
   notifyAuto(ready: boolean, mode: AutoMode, problem?: string, status?: string): void;
 }
@@ -121,9 +124,10 @@ export class ClientAutomation {
         canReply: channel => this.canReply(channel), reserve: reserveAutomaticIdentity,
         transcribe: async (target, signal) => {
           throwIfAborted(signal);
-          if (!this.rt.alive || !this.rt.diagnostics.compatible || !this.rt.diagnostics.ready || !this.rt.key) throw new SafeError('key', 'Key or cache unavailable.');
+          const credential = this.rt.credential();
+          if (!this.rt.alive || !this.rt.diagnostics.compatible || !this.rt.diagnostics.ready || !credential) throw new SafeError('key', 'Key or cache unavailable.');
           const cancel = () => this.rt.engine.cancel(target); signal.addEventListener('abort', cancel, { once: true });
-          try { return await this.rt.engine.run(target, this.rt.key, true); }
+          try { return await this.rt.engine.run(target, credential, true); }
           finally { signal.removeEventListener('abort', cancel); }
         },
         showLocal: (target, text) => this.showLocal(target, text), sendReply: (channel, body) => this.reply(channel, body),
@@ -219,7 +223,7 @@ export class ClientAutomation {
         if (record?.id !== row.message.id || record?.channel_id !== (entry?.target.channelId ?? channelId())) return row;
         const changed = adapter.changed.delete(row.message.id);
         return { ...row, ...(changed ? { changeType: 2 } : {}), message: { ...row.message,
-          content: entry ? [...(row.message.content ?? []), { type: 'text', content: `\nLocal transcript (ElevenLabs, may contain errors):\n${entry.text}` }] : row.message.content,
+          content: entry ? [...(row.message.content ?? []), { type: 'text', content: `\nLocal transcript (${adapter.rt.serviceName()}, may contain errors):\n${entry.text}` }] : row.message.content,
         } };
       });
       this.rowReady = true;

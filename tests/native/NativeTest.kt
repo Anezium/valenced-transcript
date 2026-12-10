@@ -28,6 +28,11 @@ fun main() = runBlocking {
         verify(runCatching { Envelope.decrypt(a.copyOf(a.size-1), key) }.isFailure)
     }
     verify(runCatching { Envelope.encrypt("invalid", key) }.isFailure)
+    // Per-provider slots: an envelope sealed for one provider never opens as another.
+    val sealed = Envelope.encrypt("synthetic_fixture_key_000000", key, "anezium.stt.vault.gemini.v1")
+    verify(Envelope.decrypt(sealed, key, "anezium.stt.vault.gemini.v1") == "synthetic_fixture_key_000000")
+    verify(runCatching { Envelope.decrypt(sealed, key) }.isFailure)
+    verify(runCatching { Envelope.decrypt(sealed, key, "anezium.stt.vault.openai.v1") }.isFailure)
     verify(runCatching { Envelope.decrypt(ByteArray(542), key) }.isFailure)
     val handlers = mutableMapOf<String, suspend (List<Any?>) -> Any?>()
     val bridge = object : ValencedBridge {
@@ -43,9 +48,9 @@ fun main() = runBlocking {
     val facade = Class.forName("app.anezium.elevenlabs.ElevenLabsPlugin")
     val getter = facade.declaredMethods.single { java.lang.reflect.Modifier.isStatic(it.modifiers) && it.parameterCount == 0 && PluginBuilder::class.java.isAssignableFrom(it.returnType) }
     val builder = getter.invoke(null) as PluginBuilder
-    val plugin = builder.build(PluginManifest("anezium.elevenlabs-transcription", "Test", "", "", version=Version.parse("0.2.2")))
+    val plugin = builder.build(PluginManifest("anezium.elevenlabs-transcription", "Test", "", "", version=Version.parse("0.3.0")))
     plugin.start(scope)
-    verify(handlers.keys == setOf("load", "save", "delete").map { "anezium.elevenlabs.vault.$it" }.toSet() + "anezium.elevenlabs.auto.reserve")
+    verify(handlers.keys == setOf("load", "save", "delete", "list").map { "anezium.elevenlabs.vault.$it" }.toSet() + "anezium.elevenlabs.auto.reserve")
     for (handler in handlers.values) verify(handler(emptyList()) == mapOf("ok" to false))
     plugin.stop(scope)
     for (handler in handlers.values) verify(handler(listOf("synthetic_fixture_key_000000")) == mapOf("ok" to false))

@@ -13,6 +13,9 @@ async function openSheet(h,record){
  return ()=>h.collect(h.sheet(props));
 }
 const buttonsOf=render=>render().filter(x=>x.type==='Button').map(x=>x.props);
+// Settings sheets (provider, model, key) open through the same synthetic ActionSheet bridge.
+async function settingsSheet(h,label){const row=rows(h).find(r=>r.label===label);assert(row,label);row.onPress();await tick();const props=h.opened;const C=h.sheet;return ()=>h.collect(C(props))}
+const sheetRows=(h,render)=>render().filter(x=>x.type===h.ActionSheetRow).map(x=>x.props);
 
 test('parent regression: manual revoke cancels in-flight work immediately even if persistence fails, and suppresses late result',async()=>{
  const h=clientHost();const rt=await h.ready();await rt.consent.set('external',true);await rt.consent.set('publish',true);
@@ -28,25 +31,27 @@ test('parent regression: manual revoke cancels in-flight work immediately even i
 });
 test('parent regression: failed native deletion leaves a visible retry action without key in memory',async()=>{
  const h=clientHost();const rt=await h.ready();const original=rt.keys.vault.delete;
+ const sheet=await settingsSheet(h,'API key');
  rt.keys.vault.delete=async()=>{throw Error('synthetic native deletion failure')};
- await assert.rejects(rt.forget());assert.equal(rt.diagnostics.keySet,false);
- const retry=rows(h).find(x=>x.label==='Remove key');assert(retry);assert.equal(retry.disabled,false);
- assert.notEqual(rt.diagnostics.last,'Key removed');
- rt.keys.vault.delete=original;retry.onPress();await tick();assert.equal(rt.diagnostics.last,'Key removed');h.stop();
+ sheetRows(h,sheet).find(x=>x.label==='Remove key').onPress();await tick();await tick();assert.equal(rt.diagnostics.keySet,false);
+ assert.notEqual(rt.diagnostics.last,'Key removed');assert(!h.calls.includes('hide')); // the sheet stays open on failure
+ const retry=sheetRows(h,sheet).find(x=>x.label==='Remove key');assert(retry,'retry stays visible without a key in memory');assert.equal(retry.disabled,false);
+ rt.keys.vault.delete=original;retry.onPress();await tick();assert.equal(rt.diagnostics.last,'Key removed');
+ assert.equal(sheetRows(h,sheet).some(x=>x.label==='Remove key'),false);h.stop();
 });
 
 test('ui settings: concise native groups, manual consents off by default, persisted per account without secrets, publish gated by external, revoke immediate',async()=>{
  const h=clientHost();const rt=await h.ready();await tick();
- assert.deepEqual(groupsOf(h).filter(Boolean),['API key','Manual transcription']); // Automatic and Status and about are collapsed summary rows
- assert(rows(h).some(r=>r.label==='Automatic transcription'&&r.arrow===true));assert(rows(h).some(r=>r.label==='Status and about'&&r.arrow===true));
- assert.equal(h.collect(h.definition.SettingsComponent()).some(x=>x.type==='TextInput'),false); // key editor hidden while a key exists
+ assert.deepEqual(groupsOf(h).filter(Boolean),['Transcription service','Manual transcription']); // Automatic and About are collapsed rows
+ assert(rows(h).some(r=>r.label==='Automatic transcription'&&r.arrow===true));assert(rows(h).some(r=>r.label==='About and diagnostics'&&r.arrow===true));
+ assert.equal(h.collect(h.definition.SettingsComponent()).some(x=>x.type==='TextInput'),false); // key editor lives in its sheet
  let external=switches(h).find(x=>x.label==='Send audio to ElevenLabs');let publish=switches(h).find(x=>x.label==='Publish my transcripts');
  assert.equal(external.value,false);assert.equal(publish.value,false);assert.equal(publish.disabled,true);assert.match(external.subLabel,/cost/i);assert.match(external.subLabel,/ElevenLabs/);assert.match(publish.subLabel,/Turn on sending first/);
  assert.deepEqual(rt.consent.mode(),{external:false,publish:false});assert.equal(rt.diagnostics.manualExternal,false);
  external.onValueChange(true);await tick();
  assert.deepEqual(h.prefs.manual,{external:true,publish:false,accountId:'10'});assert.deepEqual(rt.consent.mode(),{external:true,publish:false});assert.equal(rt.diagnostics.manualExternal,true);
  assert(!JSON.stringify(h.prefs).includes(SECRET));assert.deepEqual(Object.keys(h.prefs.manual).sort(),['accountId','external','publish']);
- publish=switches(h).find(x=>x.label==='Publish my transcripts');assert.equal(publish.disabled,false);assert.match(publish.subLabel,/Never other people’s voice messages/);publish.onValueChange(true);await tick();
+ publish=switches(h).find(x=>x.label==='Publish my transcripts');assert.equal(publish.disabled,false);assert.match(publish.subLabel,/Never other people’s/);publish.onValueChange(true);await tick();
  assert.deepEqual(rt.consent.mode(),{external:true,publish:true});assert.equal(h.prefs.manual.publish,true);
  assert.equal(h.prefs.incoming,false);assert.equal(h.prefs.external,false);assert.equal(rt.diagnostics.incoming,false); // manual consent never touches automation
  let release;h.beforeSave(()=>new Promise(r=>release=r));
@@ -64,7 +69,7 @@ test('ui settings: account switch hides consent; failed grant stays off; failed 
  h.account('30');h.failStorage(true);
  await assert.rejects(rt.consent.set('publish',true),{code:'preferences'});assert.equal(rt.consent.mode().publish,false);assert.match(rt.consent.problem,/nothing is authorized/);
  await assert.rejects(rt.consent.set('external',false),{code:'preferences'});assert.deepEqual(rt.consent.mode(),{external:false,publish:false});assert.equal(h.prefs.manual.external,true);assert.match(rt.consent.problem,/session only/);
- assert(h.collect(h.definition.SettingsComponent()).some(x=>x.type==='Text'&&x.props.accessibilityRole==='alert'&&/session only/.test(x.props.children)));
+ assert(rows(h).some(r=>r.variant==='danger'&&/session only/.test(r.subLabel)));
  h.failStorage(false);await rt.consent.set('external',false);assert.equal(rt.consent.problem,'');assert.equal(h.prefs.manual.external,false);
  await rt.consent.set('external',true);await rt.consent.set('publish',true);
  h.stop();await tick();assert.deepEqual(rt.consent.mode(),{external:false,publish:false});
@@ -83,18 +88,19 @@ test('ui settings: automatic switches never imply manual consent; manual record 
  assert(buttonsOf(render).some(b=>b.text.startsWith('Allow sending')));assert(!buttonsOf(render).some(b=>b.text.startsWith('Transcribe')));
  h.stop();g.stop();await tick();
 });
-test('ui settings: key rows use the runtime facades; danger delete; editor row toggles; details row shows placement',async()=>{
+test('ui settings: key row opens the key sheet; danger delete uses the runtime facade; details row shows placement',async()=>{
  const h=clientHost();const rt=await h.ready();
- assert(rows(h).some(r=>r.label==='Replace key'&&r.arrow===true));
- assert.equal(rows(h).find(r=>r.label==='API key').subLabel,'Saved');
- const del=rows(h).find(r=>r.label==='Remove key');assert.equal(del.variant,'danger');assert.equal(del.subLabel,undefined);
- del.onPress();await tick();assert.equal(rt.key,'');assert.equal(rt.diagnostics.keySet,false);
- assert(rows(h).some(r=>r.label==='Add key'));
- assert.equal(rows(h).find(r=>r.label==='Remove key').disabled,false); // never tied to keySet: removal stays retryable without a key in memory
+ assert.equal(rows(h).find(r=>r.label==='API key').subLabel,'Saved');assert.equal(rows(h).find(r=>r.label==='API key').arrow,true);
+ const sheet=await settingsSheet(h,'API key');
+ assert(sheet().some(x=>x.type==='Header'&&x.props.title==='ElevenLabs API key'));
+ assert(buttonsOf(sheet).some(b=>b.text==='Replace key'));
+ const del=sheetRows(h,sheet).find(r=>r.label==='Remove key');assert.equal(del.variant,'danger');assert.equal(del.subLabel,undefined);
+ del.onPress();await tick();assert.equal(rt.key,'');assert.equal(rt.diagnostics.keySet,false);assert(h.calls.includes('hide'));
  assert.equal(rows(h).find(r=>r.label==='API key').subLabel,'Not set');
+ assert(buttonsOf(()=>h.collect(h.definition.SettingsComponent())).some(b=>b.text==='Add ElevenLabs API key'));
  h.menu(h.voice(2));await tick();rt.toggle('openStatus');
- assert.equal(rows(h).find(r=>r.label==='Menu action').subLabel,'Available');assert.match(rows(h).find(r=>r.label==='Menu details').subLabel,/Inserted/);
- assert(rows(h).some(r=>r.label==='Status and about'&&r.arrow===true));
+ assert.match(rows(h).find(r=>r.label==='Menu action').subLabel,/^Available\. Inserted/);
+ assert(rows(h).some(r=>r.label==='Hide'&&r.arrow===true));
  h.stop();await tick();
 });
 test('ui sheet: one-time consent then a single confirmed transcribe action; no transfer control without consent; revocation removes it',async()=>{

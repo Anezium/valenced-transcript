@@ -1,0 +1,461 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Voice Transcription · settings mockups</title>
+<style>
+  :root {
+    /* board (the sheet of paper the phones sit on) */
+    --paper: #ECE8DF;
+    --paper-2: #E3DED3;
+    --ink: #1B1A17;
+    --ink-2: #5E594F;
+    --rule: #CBC5B7;
+
+    /* Discord mobile, dark */
+    --bg: #1A1A1E;
+    --card: #242429;
+    --sheet: #1D1D22;
+    --text: #EDEEF0;
+    --muted: #9A9BA3;
+    --sep: rgba(255, 255, 255, .075);
+    --blurple: #5865F2;
+    --danger: #F4686D;
+    --track-off: #4B4C54;
+
+    --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+    --mono: "Cascadia Code", "Cascadia Mono", Consolas, "SF Mono", Menlo, monospace;
+    --gg: "gg sans", "Noto Sans", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+  }
+
+  * { box-sizing: border-box; }
+  html { background: var(--paper); }
+  body {
+    margin: 0;
+    color: var(--ink);
+    font-family: var(--serif);
+    background-image: radial-gradient(rgba(27, 26, 23, .11) 1px, transparent 1.2px);
+    background-size: 22px 22px;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* ───────────── board chrome ───────────── */
+  .mast {
+    max-width: 1760px; margin: 0 auto; padding: 64px 40px 40px;
+    display: grid; grid-template-columns: 1fr auto; gap: 24px 48px; align-items: end;
+  }
+  .mast .kicker { font: 500 12px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--ink-2); }
+  .mast h1 { font-size: clamp(38px, 4.6vw, 68px); line-height: .98; font-weight: 400; letter-spacing: -.02em; margin: 16px 0 0; }
+  .mast h1 em { font-style: italic; color: var(--blurple); }
+  .mast p { max-width: 46ch; margin: 0; font-size: 17px; line-height: 1.5; color: var(--ink-2); }
+  .mast .meta { font: 12px/1.7 var(--mono); color: var(--ink-2); text-align: right; white-space: nowrap; }
+  .hr { max-width: 1760px; margin: 0 auto; padding: 0 40px; }
+  .hr::before { content: ""; display: block; border-top: 1.5px solid var(--ink); }
+
+  .board {
+    max-width: 1840px; margin: 0 auto; padding: 56px 40px 24px;
+    display: grid; grid-template-columns: repeat(auto-fit, 410px);
+    gap: 64px 36px; justify-content: center; align-items: start;
+  }
+  figure { margin: 0; width: 410px; }
+  figcaption { padding: 22px 10px 0; }
+  figcaption .n { font: 500 12px/1 var(--mono); letter-spacing: .12em; color: var(--blurple); }
+  figcaption h3 { font-size: 23px; line-height: 1.15; font-weight: 400; letter-spacing: -.01em; margin: 8px 0 8px; }
+  figcaption p { margin: 0; font-size: 15px; line-height: 1.5; color: var(--ink-2); }
+  figcaption .uses { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--rule); font: 11px/1.6 var(--mono); color: var(--ink-2); }
+
+  /* ───────────── phone ───────────── */
+  .phone {
+    width: 390px; height: 844px; margin: 10px; position: relative; overflow: hidden;
+    background: var(--bg); color: var(--text); border-radius: 36px;
+    font-family: var(--gg);
+    box-shadow: 0 0 0 9px #0B0B0D, 0 0 0 10px #44444B, 0 34px 60px -22px rgba(27, 26, 23, .55);
+  }
+  .sb { height: 32px; padding: 6px 22px 0; display: flex; justify-content: space-between; align-items: center; font-size: 13px; font-weight: 600; }
+  .sb svg { display: block; }
+  .nav { height: 52px; display: grid; grid-template-columns: 56px 1fr 56px; align-items: center; }
+  .nav .back { justify-self: center; width: 24px; height: 24px; color: var(--text); }
+  .nav .t { text-align: center; font-size: 17px; font-weight: 700; letter-spacing: -.005em; }
+  .scroll { padding: 12px 16px 0; }
+  .pill { position: absolute; left: 50%; bottom: 8px; width: 108px; height: 4px; margin-left: -54px; border-radius: 2px; background: rgba(255, 255, 255, .42); z-index: 9; }
+
+  /* ───────────── Discord table components ───────────── */
+  .grp { margin: 0 0 20px; }
+  .grp > h4 { margin: 0 16px 8px; font: 700 12px/16px var(--gg); letter-spacing: .03em; text-transform: uppercase; color: var(--muted); }
+  .grp > .card { background: var(--card); border-radius: 16px; overflow: hidden; }
+  .grp > .desc { margin: 8px 16px 0; font-size: 13px; line-height: 18px; color: var(--muted); }
+
+  .row { position: relative; display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 12px 16px; }
+  .row + .row::before { content: ""; position: absolute; top: 0; left: 16px; right: 0; height: 1px; background: var(--sep); }
+  .row .ico { flex: none; width: 24px; height: 24px; color: #C7C8CE; }
+  .row .ico svg, .row .arr svg, .nav svg { width: 100%; height: 100%; display: block; }
+  .row .lab { flex: 1; min-width: 0; }
+  .row .l { font-size: 16px; line-height: 20px; font-weight: 500; }
+  .row .s { margin-top: 2px; font-size: 14px; line-height: 18px; color: var(--muted); }
+  .row .trail { flex: none; font-size: 15px; color: var(--muted); white-space: nowrap; }
+  .row .arr { flex: none; width: 18px; height: 18px; margin-left: -6px; color: #7D7E87; }
+  .row.danger .l, .row.danger .ico { color: var(--danger); }
+  .row.busy .l { color: var(--muted); }
+  .row.busy .ico svg { animation: spin 1s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .sw { flex: none; width: 44px; height: 26px; border-radius: 13px; background: var(--track-off); position: relative; }
+  .sw i { position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; }
+  .sw.on { background: var(--blurple); }
+  .sw.on i { left: 21px; }
+
+  .radio { flex: none; width: 22px; height: 22px; border-radius: 50%; border: 2px solid #777882; position: relative; }
+  .radio.on { border-color: var(--blurple); background: var(--blurple); }
+  .radio.on::after { content: ""; position: absolute; inset: 5px; border-radius: 50%; background: #fff; }
+
+  .btn { display: flex; align-items: center; justify-content: center; height: 48px; border-radius: 24px; font-size: 16px; font-weight: 600; margin: 0 0 20px; }
+  .btn.primary { background: var(--blurple); color: #fff; }
+  .btn.secondary { background: rgba(255, 255, 255, .09); color: var(--text); }
+  .btn + .btn { margin-top: -12px; }
+
+  /* ───────────── ActionSheet ───────────── */
+  .scrim { position: absolute; inset: 0; background: rgba(0, 0, 0, .64); }
+  .sheet { position: absolute; left: 0; right: 0; bottom: 0; background: var(--sheet); border-radius: 24px 24px 0 0; padding: 8px 16px 34px; box-shadow: 0 -1px 0 rgba(255, 255, 255, .07); }
+  .sheet .handle { width: 36px; height: 4px; border-radius: 2px; background: rgba(255, 255, 255, .26); margin: 0 auto 14px; }
+  .sheet header { text-align: center; margin: 0 0 18px; }
+  .sheet header b { display: block; font-size: 17px; line-height: 22px; font-weight: 700; }
+  .sheet header span { display: block; margin-top: 2px; font-size: 14px; line-height: 18px; color: var(--muted); }
+  .sheet .grp:last-child { margin-bottom: 0; }
+
+  .field { margin: 0 0 10px; }
+  .field label { display: block; margin: 0 4px 8px; font-size: 14px; font-weight: 500; }
+  .field .input { height: 52px; border-radius: 14px; background: #131316; border: 1.5px solid var(--blurple); padding: 0 16px; display: flex; align-items: center; font-size: 15px; letter-spacing: 2.5px; color: var(--text); overflow: hidden; white-space: nowrap; }
+  .field .input::after { content: ""; width: 2px; height: 22px; margin-left: 1px; background: var(--blurple); animation: blink 1.1s steps(1) infinite; }
+  @keyframes blink { 50% { opacity: 0; } }
+  .note { margin: 0 4px 18px; font-size: 13px; line-height: 18px; color: var(--muted); }
+
+  /* ───────────── detail crops (figure 07) ───────────── */
+  .crops { padding: 10px; }
+  .crop-label { font: 500 11px/1 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--ink-2); margin: 0 6px 10px; }
+  .crop { width: 390px; background: var(--bg); color: var(--text); font-family: var(--gg); border-radius: 22px; padding: 16px; margin: 0 0 26px; box-shadow: 0 18px 34px -20px rgba(27, 26, 23, .5); }
+  .crop .grp:last-child { margin-bottom: 0; }
+
+  /* ───────────── notes ───────────── */
+  .notes { max-width: 1760px; margin: 0 auto; padding: 72px 40px 96px; }
+  .notes > h2 { font-size: 44px; font-weight: 400; letter-spacing: -.02em; margin: 0 0 8px; }
+  .notes > .lede { font-size: 18px; line-height: 1.5; color: var(--ink-2); max-width: 70ch; margin: 0 0 40px; }
+  .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); gap: 0 48px; border-top: 1.5px solid var(--ink); }
+  .cols section { padding: 22px 0 30px; border-bottom: 1px solid var(--rule); }
+  .cols h3 { font: 500 12px/1 var(--mono); letter-spacing: .13em; text-transform: uppercase; color: var(--blurple); margin: 0 0 14px; }
+  .cols ol, .cols ul { margin: 0; padding-left: 20px; font-size: 16px; line-height: 1.5; }
+  .cols li { margin: 0 0 9px; }
+  .cols li b { font-weight: 600; }
+  .cols code, table code { font: 13px var(--mono); background: var(--paper-2); padding: 1px 5px; border-radius: 4px; }
+  .wide { margin-top: 44px; }
+  .wide h3 { font: 500 12px/1 var(--mono); letter-spacing: .13em; text-transform: uppercase; color: var(--blurple); margin: 0 0 14px; }
+  table { width: 100%; border-collapse: collapse; font-size: 15px; line-height: 1.45; }
+  th { text-align: left; font: 500 11px/1 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--ink-2); padding: 0 16px 10px 0; border-bottom: 1.5px solid var(--ink); }
+  td { padding: 11px 16px 11px 0; border-bottom: 1px solid var(--rule); vertical-align: top; }
+  td:first-child { font-family: var(--mono); font-size: 13px; white-space: nowrap; }
+  .tablewrap { overflow-x: auto; }
+  .red { color: #C2353B; }
+
+  @media (max-width: 720px) {
+    .mast { grid-template-columns: 1fr; padding: 40px 20px 28px; }
+    .mast .meta { text-align: left; }
+    .hr, .notes { padding-left: 20px; padding-right: 20px; }
+    .board { padding: 40px 0 16px; }
+  }
+  @media (prefers-reduced-motion: reduce) { .row.busy .ico svg, .field .input::after { animation: none; } }
+</style>
+</head>
+<body>
+
+<header class="mast">
+  <div>
+    <div class="kicker">Valenced plugin · Voice Transcription 0.3.0 · settings screen</div>
+    <h1>One page, five groups,<br><em>nothing to open to read it.</em></h1>
+  </div>
+  <div>
+    <p>Six providers, one key each, one model each. Every frame below uses only Discord's native table components, so the tidiness comes from order and wording, not from custom widgets.</p>
+    <div class="meta" style="margin-top:18px;text-align:left">390 × 844 · dark · static mockups</div>
+  </div>
+</header>
+<div class="hr"></div>
+
+<main class="board" id="board"></main>
+<noscript><p style="text-align:center">The frames are rendered by a small inline script. Enable JavaScript to see them.</p></noscript>
+
+<section class="notes">
+  <h2>Design notes</h2>
+  <p class="lede">The page reads top to bottom as five questions: does it work, which service, what happens when I tap, what happens on its own, and what are the details.</p>
+
+  <div class="cols">
+    <section>
+      <h3>Group order</h3>
+      <ol>
+        <li><b>Status</b>: one <code>TableRow</code> in an untitled group. Always first, always the same slot.</li>
+        <li><b>Transcription service</b>: Provider, Model, API key, then the switch "Send audio to {provider}".</li>
+        <li><b>Manual transcription</b>: the switch "Publish my transcripts".</li>
+        <li><b>Automatic transcription</b>: collapsed by default; two switches and a danger row.</li>
+        <li><b>About and diagnostics</b>: collapsed by default; build, menu action, cache, last activity, version, license, privacy.</li>
+      </ol>
+    </section>
+
+    <section>
+      <h3>What moved, and why</h3>
+      <ul>
+        <li><b>API key group (3 rows) became 1 row.</b> Add, Replace and Remove all live in the key sheet. The row's trailing text carries the state: Not set, Saved, Rejected.</li>
+        <li><b>The consent switch left "Manual".</b> It gates automatic transcription too, so it sits with the service it names.</li>
+        <li><b>Provider and Model are value rows.</b> The current value is the trailing text; the choice happens in a radio sheet.</li>
+        <li><b>The status line became a row.</b> It can turn red with <code>variant="danger"</code> and take a tap that opens the fix.</li>
+        <li><b>Privacy notes became the description</b> under the About group instead of loose text.</li>
+      </ul>
+    </section>
+
+    <section>
+      <h3>Wording rules</h3>
+      <ul>
+        <li>Value rows are nouns (Provider, Model, API key). Switches start with a verb (Send, Publish, Transcribe).</li>
+        <li>The provider name is written out wherever it matters: switch label, sheet titles, button, error text.</li>
+        <li>Switch and radio subLabels fit on one line at 390 wide. Only the status row may run to two. Longer explanations go in a group description.</li>
+        <li>Collapsed groups still show their state as trailing text (Off / On, v0.3.0).</li>
+        <li>"Turn off all automation" is shown only while at least one automatic switch is on.</li>
+      </ul>
+    </section>
+
+    <section>
+      <h3>Component map</h3>
+      <ul>
+        <li>Page groups: <code>TableRowGroup</code> with <code>TableRow</code> and <code>TableSwitchRow</code>.</li>
+        <li>Values: <code>TableRow.TrailingText</code> plus <code>arrow</code>.</li>
+        <li>Collapsible headers: <code>TableRow</code> with trailing text and a chevron icon as <code>trailing</code>, as the page does today.</li>
+        <li>Pickers: <code>ActionSheet</code>, <code>BottomSheetTitleHeader</code>, <code>TableRadioGroup</code>, <code>TableRadioRow</code>.</li>
+        <li>Key editor: <code>ActionSheet</code>, masked <code>TextInput</code>, <code>Text</code>, two <code>Button</code>s, one danger <code>TableRow</code>.</li>
+      </ul>
+    </section>
+
+    <section>
+      <h3>Decisions to confirm</h3>
+      <ul>
+        <li><b>Consent per provider or global?</b> The mockups assume per provider, because the label names one company. Switching to a provider never used before would start with the switch off.</li>
+        <li><b>Hidden until set up.</b> Manual and Automatic groups are hidden in frame 01. Showing them disabled is the alternative; it costs four dead rows.</li>
+        <li><b>Model subLabels.</b> Built-in models have a short hint. Models that only come from a refresh show their raw id, for example <code>gemini-3-flash-preview</code>.</li>
+        <li><b>Privacy copy</b> in the About description is placeholder wording; check it against what the plugin really does.</li>
+      </ul>
+    </section>
+  </div>
+
+  <div class="wide">
+    <h3>The status row, state by state</h3>
+    <div class="tablewrap">
+    <table>
+      <thead><tr><th>State</th><th>Label</th><th>SubLabel</th><th>Tap</th></tr></thead>
+      <tbody>
+        <tr><td>no key</td><td>Add an API key to start</td><td>{Provider} is selected. Pick another provider below if you prefer.</td><td>none (primary button below the group)</td></tr>
+        <tr><td>key, consent off</td><td>Allow sending audio to finish</td><td>Turn on "Send audio to {Provider}" below.</td><td>none</td></tr>
+        <tr><td>ready</td><td>Ready</td><td>Long-press a voice message, then tap Transcribe.</td><td>none</td></tr>
+        <tr><td>key rejected</td><td class="red">{Provider} rejected the API key</td><td>401 Unauthorized · tap to replace the key</td><td>opens the key editor</td></tr>
+        <tr><td>quota / network</td><td class="red">{Provider} quota reached · Couldn't reach {Provider}</td><td>HTTP code or cause, time, and the one thing to do.</td><td>none, or opens the provider picker</td></tr>
+        <tr><td>unsupported build</td><td class="red">This Discord build isn't supported</td><td>Build number, and the build range the plugin supports.</td><td>expands About and diagnostics</td></tr>
+      </tbody>
+    </table>
+    </div>
+  </div>
+</section>
+
+<script>
+(() => {
+  const svg = (d, extra = '') => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" ${extra}>${d}</svg>`;
+  const I = {
+    chevR: svg('<path d="M9 5l7 7-7 7"/>', 'stroke-width="2.3"'),
+    chevD: svg('<path d="M5 9l7 7 7-7"/>', 'stroke-width="2.3"'),
+    chevU: svg('<path d="M5 15l7-7 7 7"/>', 'stroke-width="2.3"'),
+    back: svg('<path d="M11 5l-7 7 7 7M4 12h16"/>'),
+    check: svg('<circle cx="12" cy="12" r="9"/><path d="M8 12.4l2.8 2.8L16 9.6"/>'),
+    info: svg('<circle cx="12" cy="12" r="9"/><path d="M12 11v5.5"/><path d="M12 7.6v.2"/>'),
+    warn: svg('<circle cx="12" cy="12" r="9"/><path d="M12 7.2v6"/><path d="M12 16.4v.2"/>'),
+    refresh: svg('<path d="M20 12a8 8 0 1 1-2.7-6"/><path d="M20 4v4.6h-4.6"/>'),
+    spinner: svg('<path d="M12 4a8 8 0 1 1-8 8"/>')
+  };
+
+  const row = ({ label, sub, icon, trail, arrow, chev, danger, busy }) =>
+    `<div class="row${danger ? ' danger' : ''}${busy ? ' busy' : ''}">` +
+    (icon ? `<span class="ico">${I[icon]}</span>` : '') +
+    `<div class="lab"><div class="l">${label}</div>${sub ? `<div class="s">${sub}</div>` : ''}</div>` +
+    (trail ? `<span class="trail">${trail}</span>` : '') +
+    (arrow ? `<span class="arr">${I.chevR}</span>` : '') +
+    (chev ? `<span class="arr">${I[chev]}</span>` : '') +
+    `</div>`;
+
+  const sw = ({ label, sub, on }) =>
+    `<div class="row"><div class="lab"><div class="l">${label}</div>${sub ? `<div class="s">${sub}</div>` : ''}</div><span class="sw${on ? ' on' : ''}"><i></i></span></div>`;
+
+  const radio = ({ label, sub, on }) =>
+    `<div class="row"><div class="lab"><div class="l">${label}</div>${sub ? `<div class="s">${sub}</div>` : ''}</div><span class="radio${on ? ' on' : ''}"></span></div>`;
+
+  const group = ({ title, desc, rows }) =>
+    `<section class="grp">${title ? `<h4>${title}</h4>` : ''}<div class="card">${rows.join('')}</div>${desc ? `<p class="desc">${desc}</p>` : ''}</section>`;
+
+  const btn = (label, variant) => `<div class="btn ${variant}">${label}</div>`;
+
+  const statusBar = `<div class="sb"><span>14:32</span>
+    <svg width="58" height="12" viewBox="0 0 58 12" fill="#EDEEF0"><path d="M0 11L11 0v11z"/><path d="M17 4.2a9 9 0 0 1 13 0L23.5 11z"/><rect x="36" y="1" width="19" height="10" rx="2.5" fill="none" stroke="#EDEEF0" stroke-width="1.2"/><rect x="38" y="3" width="12" height="6" rx="1"/><rect x="56" y="4" width="2" height="4" rx="1"/></svg></div>`;
+  const navBar = `<div class="nav"><span class="back">${I.back}</span><span class="t">Voice Transcription</span><span></span></div>`;
+
+  /* The settings page, driven by state. Same function renders every frame. */
+  const STATUS = {
+    setup: p => row({ icon: 'info', label: 'Add an API key to start', sub: `${p} is selected. Pick another provider below if you prefer.` }),
+    ready: () => row({ icon: 'check', label: 'Ready', sub: 'Long-press a voice message, then tap Transcribe.' }),
+    rejected: () => row({ icon: 'warn', danger: true, arrow: true, label: 'Google rejected the API key', sub: '401 Unauthorized · tap to replace the key' })
+  };
+
+  function settings(o) {
+    const p = o.provider;
+    let h = group({ rows: [STATUS[o.status](p)] });
+    h += group({
+      title: 'Transcription service',
+      rows: [
+        row({ label: 'Provider', trail: p, arrow: true }),
+        row({ label: 'Model', trail: o.model, arrow: true }),
+        row({ label: 'API key', trail: o.key, arrow: true }),
+        sw({ label: `Send audio to ${p}`, sub: 'Only when a transcription runs', on: o.consent })
+      ],
+      desc: o.status === 'setup' ? 'Keys are encrypted with Android Keystore and stay on this device.' : ''
+    });
+    if (o.status === 'setup') {
+      h += btn(`Add ${p} API key`, 'primary');
+    } else {
+      h += group({
+        title: 'Manual transcription',
+        rows: [sw({ label: 'Publish my transcripts', sub: 'As a reply under my own voice messages', on: o.publish })]
+      });
+      h += o.autoOpen
+        ? group({
+            rows: [
+              row({ label: 'Automatic transcription', trail: 'On', chev: 'chevU' }),
+              sw({ label: "Transcribe others' messages", sub: 'As soon as a voice message arrives', on: true }),
+              sw({ label: 'Auto-publish my transcripts', sub: 'Right after I send a voice message', on: false }),
+              row({ label: 'Turn off all automation', danger: true })
+            ],
+            desc: `Uses your ${p} quota each time.`
+          })
+        : group({ rows: [row({ label: 'Automatic transcription', trail: 'Off', chev: 'chevD' })] });
+    }
+    h += group({ rows: [row({ label: 'About and diagnostics', trail: 'v0.3.0', chev: 'chevD' })] });
+    return h;
+  }
+
+  const sheet = ({ title, subtitle, body }) =>
+    `<div class="scrim"></div><div class="sheet"><div class="handle"></div><header><b>${title}</b><span>${subtitle}</span></header>${body}</div>`;
+
+  const phone = (page, overlay = '') =>
+    `<div class="phone">${statusBar}${navBar}<div class="scroll">${page}</div>${overlay}<div class="pill"></div></div>`;
+
+  const READY = { provider: 'Google Gemini', model: 'Gemini 2.5 Flash', key: 'Saved', consent: true, publish: false, status: 'ready' };
+  const readyPage = settings(READY);
+
+  const providerSheet = sheet({
+    title: 'Provider',
+    subtitle: 'Each provider uses its own API key.',
+    body: group({
+      rows: [
+        ['ElevenLabs', true], ['Google Gemini', true, true], ['OpenAI', false],
+        ['Groq', false], ['Mistral', false], ['Deepgram', false]
+      ].map(([label, hasKey, on]) => radio({ label, sub: hasKey ? 'Key saved' : 'No key', on }))
+    })
+  });
+
+  const refreshIdle = row({ icon: 'refresh', label: 'Refresh list from Google', sub: 'Updated today at 14:32' });
+  const refreshBusy = row({ icon: 'spinner', busy: true, label: 'Refresh list from Google', sub: 'Asking Google for its models…' });
+  const refreshFail = row({ icon: 'refresh', label: 'Refresh list from Google', sub: "Couldn't reach Google. Built-in list shown." });
+
+  const modelSheet = sheet({
+    title: 'Model',
+    subtitle: 'Google Gemini',
+    body:
+      group({
+        rows: [
+          radio({ label: 'Gemini 2.5 Flash', sub: 'Default · fast and accurate', on: true }),
+          radio({ label: 'Gemini 2.5 Flash-Lite', sub: 'Fastest, lowest cost' }),
+          radio({ label: 'Gemini 2.5 Pro', sub: 'Most accurate, slower' }),
+          radio({ label: 'Gemini 3 Flash', sub: 'Preview' })
+        ]
+      }) + group({ rows: [refreshIdle] })
+  });
+
+  const keySheet = sheet({
+    title: 'Google Gemini API key',
+    subtitle: 'A key is saved. Saving replaces it.',
+    body:
+      `<div class="field"><label>API key</label><div class="input">${'•'.repeat(26)}</div></div>` +
+      `<p class="note">Encrypted with Android Keystore. Stored on this device and sent only to Google.</p>` +
+      btn('Save', 'primary') + btn('Cancel', 'secondary') +
+      group({ rows: [row({ label: 'Remove saved key', danger: true })] })
+  });
+
+  const aboutOpen = group({
+    rows: [
+      row({ label: 'About and diagnostics', trail: 'v0.3.0', chev: 'chevU' }),
+      row({ label: 'Discord build', trail: 'Supported' }),
+      row({ label: 'Transcribe menu action', trail: 'Available' }),
+      row({ label: 'Transcript cache', trail: 'Ready' }),
+      row({ label: 'Last activity', trail: 'Transcribed · 2 min ago' }),
+      row({ label: 'License', trail: 'GPL-3.0' })
+    ],
+    desc: 'Audio goes straight from this device to the provider you picked, with your own key. Nothing is sent anywhere else.'
+  });
+
+  const frames = [
+    {
+      n: '01', title: 'First run',
+      html: phone(settings({ provider: 'ElevenLabs', model: 'Scribe v2', key: 'Not set', consent: false, status: 'setup' })),
+      text: 'No key yet. The page is one status row, the service group and a single primary button. Manual and Automatic stay hidden until a key exists.',
+      uses: 'TableRowGroup · TableRow · TableSwitchRow · Button'
+    },
+    {
+      n: '02', title: 'Ready',
+      html: phone(readyPage),
+      text: 'Gemini selected, key saved, sending allowed. Provider, model, key state and automation are all readable without opening anything.',
+      uses: 'TableRowGroup · TableRow · TableRow.TrailingText · TableSwitchRow'
+    },
+    {
+      n: '03', title: 'Provider picker',
+      html: phone(readyPage, providerSheet),
+      text: 'Tap Provider. Six radio rows in a fixed order; the subLabel says whether a key is stored. Picking one with no key closes the sheet and shows the frame 01 button for it.',
+      uses: 'ActionSheet · BottomSheetTitleHeader · TableRadioGroup · TableRadioRow'
+    },
+    {
+      n: '04', title: 'Model picker',
+      html: phone(readyPage, modelSheet),
+      text: 'Tap Model. A name and one hint per model. Refresh sits in its own group so it never reads as a model; its loading and error states are in 07.',
+      uses: 'ActionSheet · TableRadioGroup · TableRadioRow · TableRow'
+    },
+    {
+      n: '05', title: 'API key editor',
+      html: phone(readyPage, keySheet),
+      text: 'Tap API key, or the first-run button. One masked field, Save, Cancel, one line on storage. Remove appears only when a key exists.',
+      uses: 'ActionSheet · TextInput (secure) · Text · Button · TableRow danger'
+    },
+    {
+      n: '06', title: 'Automatic expanded, key rejected',
+      html: phone(settings({ ...READY, key: 'Rejected', publish: true, status: 'rejected', autoOpen: true })),
+      text: 'An error shows in two places: the status row turns red and names the fix, and the API key row says Rejected. Tapping the status row opens the key editor.',
+      uses: 'TableRow variant="danger" · TableSwitchRow · TableRowGroup description'
+    },
+    {
+      n: '07', title: 'Details',
+      html:
+        `<div class="crops">` +
+        `<div class="crop-label">04 · refresh row, loading</div><div class="crop">${group({ rows: [refreshBusy] })}</div>` +
+        `<div class="crop-label">04 · refresh row, failed</div><div class="crop">${group({ rows: [refreshFail] })}</div>` +
+        `<div class="crop-label">About and diagnostics, expanded</div><div class="crop" style="margin-bottom:0">${aboutOpen}</div>` +
+        `</div>`,
+      text: 'A failed refresh is not an alarm: the built-in list still works, so the row stays neutral. ElevenLabs and Deepgram have no refresh row. About holds everything the old "Status and about" had.',
+      uses: 'TableRow (disabled while loading) · TableRowGroup description'
+    }
+  ];
+
+  document.getElementById('board').innerHTML = frames.map(f =>
+    `<figure>${f.html}<figcaption><span class="n">${f.n}</span><h3>${f.title}</h3><p>${f.text}</p><div class="uses">${f.uses}</div></figcaption></figure>`
+  ).join('');
+})();
+</script>
+</body>
+</html>

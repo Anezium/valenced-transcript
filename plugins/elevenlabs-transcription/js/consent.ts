@@ -2,13 +2,29 @@
 // écrivain unique du document JSON du plugin. Pur : aucun import Discord/React ; le compte est injecté.
 // Le JSON ne contient jamais de clé, d’audio, de texte ni d’URL : seulement des booléens et un identifiant de compte.
 import { SafeError } from './core.js';
+import { DEFAULT_PROVIDER, PROVIDERS, PROVIDER_IDS, isProvider, validModelId } from './providers.js';
+import type { ProviderId } from './providers.js';
+
+/** Selected service and the model picked for each service. No key ever lives here. */
+export interface SetupRecord { provider: ProviderId; models: Partial<Record<ProviderId, string>> }
+export const DEFAULT_SETUP: SetupRecord = { provider: DEFAULT_PROVIDER, models: {} };
+export function normalizeSetup(value: unknown): SetupRecord {
+  const x = value !== null && typeof value === 'object' ? value as Record<string, unknown> : {};
+  const raw = x.models !== null && typeof x.models === 'object' ? x.models as Record<string, unknown> : {};
+  const models: Partial<Record<ProviderId, string>> = {};
+  for (const id of PROVIDER_IDS) { const model = raw[id]; if (validModelId(model)) models[id] = model; }
+  return { provider: isProvider(x.provider) ? x.provider : DEFAULT_PROVIDER, models };
+}
+export function selectedModel(setup: SetupRecord, provider: ProviderId = setup.provider): string {
+  return setup.models[provider] ?? PROVIDERS[provider].defaultModel;
+}
 
 export interface ManualConsentRecord { external: boolean; publish: boolean; accountId: string }
 export const DEFAULT_MANUAL: ManualConsentRecord = { external: false, publish: false, accountId: '' };
 export type ManualKind = 'external' | 'publish';
 export interface ManualMode { external: boolean; publish: boolean }
-type Doc<A> = A & { manual?: unknown };
-interface RawStorage<A> { get(): Promise<Doc<A>>; set(value: A & { manual: ManualConsentRecord }, replace: true): Promise<void> }
+type Doc<A> = A & { manual?: unknown; setup?: unknown };
+interface RawStorage<A> { get(): Promise<Doc<A>>; set(value: A & { manual: ManualConsentRecord; setup: SetupRecord }, replace: true): Promise<void> }
 const validId = (x: unknown): x is string => typeof x === 'string' && /^\d{1,22}$/.test(x);
 export function normalizeManual(value: unknown): ManualConsentRecord {
   const x = value !== null && typeof value === 'object' ? value as Record<string, unknown> : {};
@@ -26,20 +42,22 @@ export class PreferenceStore<A extends object> {
   private writes = 0;
   private auto?: A;
   private manual: ManualConsentRecord = { ...DEFAULT_MANUAL };
+  private setup: SetupRecord = { ...DEFAULT_SETUP, models: {} };
   constructor(private readonly raw: RawStorage<A>, private readonly defaults: A) {}
   private split(doc: Doc<A> | undefined) {
     const record = { ...(doc ?? {}) } as unknown as Record<string, unknown>;
     const manual = record.manual; delete record.manual;
+    const setup = record.setup; delete record.setup;
     // Les champs automatiques inconnus reprennent leurs valeurs par défaut (toutes fermées) ; jamais inventés « actifs ».
     const auto = { ...this.defaults, ...(record as unknown as Partial<A>) } as A;
-    return { auto, manual: normalizeManual(manual) };
+    return { auto, manual: normalizeManual(manual), setup: normalizeSetup(setup) };
   }
   private async read() {
     const writes = this.writes;
     const doc = await this.raw.get();
     const parts = this.split(doc);
     // Une lecture ancienne ne doit pas régresser un état déjà écrit depuis.
-    if (writes === this.writes) { this.auto = parts.auto; this.manual = parts.manual; }
+    if (writes === this.writes) { this.auto = parts.auto; this.manual = parts.manual; this.setup = parts.setup; }
     return { doc, ...parts };
   }
   private enqueue<T>(op: () => Promise<T>): Promise<T> {
@@ -51,15 +69,24 @@ export class PreferenceStore<A extends object> {
     get: (): Promise<A> => this.read().then(parts => parts.doc as A),
     set: (value: A, replace: true): Promise<void> => this.enqueue(async () => {
       if (replace !== true) throw new SafeError('preferences', 'Partial writes are not supported.');
-      await this.raw.set({ ...value, manual: this.manual }, true);
+      await this.raw.set({ ...value, manual: this.manual, setup: this.setup }, true);
       ++this.writes; this.auto = value;
     }),
   };
   load(): Promise<ManualConsentRecord> { return this.read().then(parts => parts.manual); }
   writeManual(manual: ManualConsentRecord): Promise<void> {
     return this.enqueue(async () => {
-      await this.raw.set({ ...(this.auto ?? this.defaults), manual: { ...manual } }, true);
+      await this.raw.set({ ...(this.auto ?? this.defaults), manual: { ...manual }, setup: this.setup }, true);
       ++this.writes; this.manual = { ...manual };
+    });
+  }
+  loadSetup(): Promise<SetupRecord> { return this.read().then(parts => parts.setup); }
+  currentSetup(): SetupRecord { return { provider: this.setup.provider, models: { ...this.setup.models } }; }
+  writeSetup(setup: SetupRecord): Promise<void> {
+    const next = normalizeSetup(setup);
+    return this.enqueue(async () => {
+      await this.raw.set({ ...(this.auto ?? this.defaults), manual: this.manual, setup: next }, true);
+      ++this.writes; this.setup = next;
     });
   }
 }

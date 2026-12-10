@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 // Hôte synthétique : exécute le VRAI bundle, aucun runtime Android ni réseau.
 const source = readFileSync('plugins/elevenlabs-transcription/build/js/index.js', 'utf8');
 const tick = () => new Promise(r => setImmediate(r));
-const ACTION_LABEL = 'Transcribe with ElevenLabs';
+const ACTION_LABEL = 'Transcribe voice message';
 // Feuille d’appui long SYNTHÉTIQUE (un groupe éligible avec icônes + un groupe danger) : ce n’est PAS l’arbre
 // observé du client Discord. Elle prouve la politique d’insertion, pas la structure réelle sur appareil.
 function host({compatible=true, purge=true, missing=false, vaultMissing=false, sheet, icons={TranscriptOutlineIcon:function SyntheticTranscriptIcon(){}}, assets={}}={}) {
@@ -22,8 +22,9 @@ function host({compatible=true, purge=true, missing=false, vaultMissing=false, s
     discord:{common:{flux:{Dispatcher:{subscribe(){},unsubscribe(){},async dispatch(){}}}},flux:{Stores:{}},design:{Design:{ActionSheet,ActionSheetRow,TableRow:ActionSheetRow,TableRowGroup:'Group',TableSwitchRow:'TableSwitchRow',BottomSheetTitleHeader:'Header',Button:'Button',Text:'Text',Stack:'Stack',Card:'Card'}},actions:{ActionSheetActionCreators:{openLazy(p,key,args){opened=args;events.push('open')},hideActionSheet(){events.push('hide')}}},native:{FileModule:files,ClientInfoModule:{getConstants(){return compatible?{Version:'352.6',Build:'352206',ReleaseChannel:'canaryRelease'}:{}}}}},
     modules:{native:{async callNativeMethod(name,args){
       if(vaultMissing)throw Error('missing native bridge');
-      if(name.endsWith('.load'))return {ok:true,key:savedKey};
-      if(name.endsWith('.save')){savedKey=args[0];return {ok:true}};
+      if(name.endsWith('.list'))return {ok:true,providers:savedKey?[args[0]]:[]};
+      if(name.endsWith('.load'))return {ok:true,key:args[0]==='elevenlabs'?savedKey:null};
+      if(name.endsWith('.save')){assert.equal(args[0],'elevenlabs');savedKey=args[1];return {ok:true}};
       if(name.endsWith('.delete')){savedKey=null;return {ok:true}};
       throw Error('unsupported method');
     }},finders:{filters:{withName:name=>name,withProps:name=>name},getModules(filter,fn){if(filter==='LongPressMessageActionSheet')discover=fn;return ()=>events.push('unsubscribe-finder')}}},

@@ -4,7 +4,8 @@ import { MAX_BYTES, SafeError, Transcriber, bytesToBase64, compatibleClient, ext
 import type { Files, Target, Transport } from '../plugins/elevenlabs-transcription/js/core.js';
 import { findUniqueSheet } from '../plugins/elevenlabs-transcription/js/tree.js';
 // Toutes les données de ce fichier sont des fixtures synthétiques, jamais un audio/API réel.
-const key = 'synthetic_key_fixture_000000';
+import type { Credential } from '../plugins/elevenlabs-transcription/js/providers.js';
+const key: Credential = { provider: 'elevenlabs', model: 'scribe_v2', key: 'synthetic_key_fixture_000000' };
 const target: Target = { channelId: '1', messageId: '2', attachmentId: '3', url: 'https://cdn.discordapp.com/attachments/1/3/voice.ogg?ex=synthetic', size: 3, seconds: 1, mime: 'audio/ogg' };
 const bytes = () => new Uint8Array([1, 2, 3]).buffer;
 function fixture() {
@@ -33,7 +34,7 @@ test('guard exact version / canary / codes observés, sans conversion numérique
 test('aucun download sans confirmation ou clé valide', async () => {
   const f = fixture();
   await assert.rejects(f.engine.run(target, key, false), { code: 'consent' });
-  await assert.rejects(f.engine.run(target, 'invalid', true), { code: 'key' });
+  await assert.rejects(f.engine.run(target, { ...key, key: 'invalid' }, true), { code: 'key' });
   assert.deepEqual(f.calls, []);
 });
 test('chaîne réelle orchestrée via fixtures, phases, déduplication et cache mémoire', async () => {
@@ -109,7 +110,7 @@ test('base64 exact, y compris frontières des chunks', () => {
     assert.equal(bytesToBase64(data.buffer), Buffer.from(data).toString('base64'));
   }
 });
-test('erreurs inconnues ne divulguent pas de détail', () => { assert.equal(safeMessage(new Error(key)).includes(key), false); });
+test('erreurs inconnues ne divulguent pas de détail', () => { assert.equal(safeMessage(new Error(key.key)).includes(key.key), false); });
 test('arbre menu : unicité, cycles, profondeur et budget', () => {
   const type = {}; const sheet = { type, props: { children: [] } };
   assert.equal(findUniqueSheet({ type: 'root', props: { children: [sheet] } }, type), sheet);

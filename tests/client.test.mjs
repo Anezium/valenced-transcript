@@ -82,7 +82,7 @@ test('actual bundle: rendered settings switches persist separate initial cost/pu
  assert.equal(rows().find(x=>x.label==='Turn off all automation'),undefined);
  incoming.onValueChange(true);await tick();assert.equal(h.prefs.incoming,true);assert.equal(h.prefs.ownReplies,false);assert.equal(h.prefs.publish,false);
  const own=switches().find(x=>x.label.startsWith('Auto-publish my transcripts'));own.onValueChange(true);await tick();assert.equal(h.prefs.ownReplies,true);assert.equal(h.prefs.publish,true);
- assert.deepEqual(Object.keys(h.prefs).sort(),['accountId','external','incoming','manual','ownReplies','publish']);assert(!JSON.stringify(h.prefs).includes(rt.key));
+ assert.deepEqual(Object.keys(h.prefs).sort(),['accountId','external','incoming','manual','ownReplies','publish','setup']);assert(!JSON.stringify(h.prefs).includes(rt.key));
  assert.deepEqual(h.prefs.manual,{external:false,publish:false,accountId:''});assert.deepEqual(rt.consent.mode(),{external:false,publish:false}); // automatic consent never implies manual consent
  assert.equal(switches().find(x=>x.label.startsWith('Transcribe others’ messages')).value,true);
  rows().find(x=>x.label==='Turn off all automation').onPress();await tick();assert.equal(h.prefs.external,false);assert.equal(h.prefs.publish,false);h.stop();await tick();
