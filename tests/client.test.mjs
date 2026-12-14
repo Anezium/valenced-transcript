@@ -125,3 +125,45 @@ test('actual bundle: queued voices stay bounded and rate limited through the con
  await tick();assert.match(rt.diagnostics.autoProblem,/queue_full/);finish('first');await Promise.all([first,...rest]);
  assert.equal(runs,3);assert.equal(h.posts.length,3);assert.equal(h.reservations.size,3);assert.match(rt.diagnostics.autoProblem,/rate_limit/);h.stop();await tick();
 });
+
+test('actual bundle: DM and Group DM automation works in Tabs v2 even when SelectedChannelStore still returns a server channel, and isolates on tab switch',async()=>{
+ const h=clientHost();const rt=await h.ready();
+ h.guild('100');h.channel('1');h.channelType('1',0);
+ h.dmChannel('555');h.channelType('555',1);h.channelType('777',3);
+ // PermissionStore returns false (server permissions do not apply to DMs).
+ h.permission(false);
+ await rt.auto.configure({incoming:true,ownReplies:true});
+
+ // 1. Tabs v2 Messages tab with route params.channelId while SelectedGuildStore/SelectedChannelStore stay on server '1'.
+ h.navigate({index:1,routes:[{name:'ServersTab'},{name:'MessagesTab',state:{index:0,routes:[{name:'DMChat',params:{channelId:'555'}}]}}]},{name:'DMChat',params:{channelId:'555'}});
+ const dmIncoming=h.voice(2,false,'555');await h.emit(dmIncoming);
+ assert.equal(h.calls.filter(x=>x==='stt').length,1);
+ assert.equal(new h.RowManager().generate({message:dmIncoming}).message.content.length,2);
+ // Background server voice is ignored while in DM.
+ await h.emit(h.voice(3,false,'1'));
+ assert.equal(h.calls.filter(x=>x==='stt').length,1);
+ // Own DM voice message auto-publishes even when PermissionStore.can() is false.
+ const dmOwn=h.voice(4,true,'555');await h.emit(dmOwn,'MESSAGE_SEND_SUCCESS');
+ assert.equal(h.posts.length,1);assert.equal(h.posts[0].url,'/channels/555/messages');
+ assert.deepEqual(h.posts[0].body.message_reference,{channel_id:'555',message_id:dmOwn.id,fail_if_not_exists:true});
+
+ // 2. Switch back to Servers tab via React Navigation (without CHANNEL_SELECT): DM voice is now isolated and local transcript cleared.
+ h.navigate({index:0,routes:[{name:'ServersTab'},{name:'MessagesTab',state:{index:0,routes:[{name:'DMChat',params:{channelId:'555'}}]}}]},{name:'ServersTab'});
+ assert.equal(new h.RowManager().generate({message:dmIncoming}).message.content.length,1);
+ await h.emit(h.voice(5,false,'555'));
+ assert.equal(h.calls.filter(x=>x==='stt').length,2); // unchanged (was 2: dmIncoming + dmOwn)
+
+ // 3. Group DM selected via CHANNEL_SELECT({ guildId: null, channelId: '777' }) with opaque route names.
+ h.dmChannel('777');
+ h.navigate({index:0,routes:[{name:'Main'}]},{name:'Main'});
+ await h.emit(null,'CHANNEL_SELECT',{guildId:null,channelId:'777'});
+ const gdmOwn=h.voice(6,true,'777');await h.emit(gdmOwn,'MESSAGE_SEND_SUCCESS');
+ assert.equal(h.posts.length,2);assert.equal(h.posts[1].url,'/channels/777/messages');
+
+ // 4. Switching back to a guild via GUILD_SELECT clears the DM override.
+ await h.emit(null,'GUILD_SELECT',{guildId:'100'});
+ await h.emit(h.voice(7,false,'777'));
+ assert.equal(h.calls.filter(x=>x==='stt').length,3); // still 3: background Group DM rejected
+ h.stop();await tick();
+ assert.equal(h.navListeners.size,0);
+});

@@ -1,6 +1,6 @@
 # Valenced Transcript
 
-> `0.3.4`: several speech-to-text providers instead of ElevenLabs only, a model picker per provider, settings kept per provider and a simpler settings screen. New plugin id `anezium.valenced-transcript`; the old `anezium.elevenlabs-transcription` entry stays in the index at `0.2.2`.
+> `0.3.5`: DM and Group DM support (long-press menu insertion across multi-group/mixed action sheets and active DM channel detection for automatic transcription), on top of multi-provider STT, per-provider model picker, per-provider settings and the redesigned settings screen. New plugin id `anezium.valenced-transcript`; the old `anezium.elevenlabs-transcription` entry stays in the index at `0.2.2`.
 
 ## Providers
 
@@ -29,10 +29,10 @@ Keep exactly the index already added in Valenced:
 
 https://raw.githubusercontent.com/Anezium/valenced-transcript/main/index.json
 
-The index lists two plugins: `anezium.valenced-transcript` (channels `latest`, `beta` and `testing` at `0.3.4`) and the old `anezium.elevenlabs-transcription` (still `0.2.2`). They are separate plugins: the old one does not update into the new one; install Valenced Transcript from the repository and remove the old plugin.
+The index lists two plugins: `anezium.valenced-transcript` (channels `latest`, `beta` and `testing` at `0.3.5`) and the old `anezium.elevenlabs-transcription` (still `0.2.2`). They are separate plugins: the old one does not update into the new one; install Valenced Transcript from the repository and remove the old plugin.
 
-Plugin ZIP `0.3.4` (55,011 bytes), SHA256 `9ca56d12443860df103712126a0848c9cd34fd72c8a0e97f342ae16f6a1993e0`:
-https://github.com/Anezium/valenced-transcript/releases/download/v0.3.4/anezium.valenced-transcript@0.3.4.zip An older install from a file may not follow the repository: check its source in the plugin settings.
+Plugin ZIP `0.3.5` (56,413 bytes), SHA256 `507c790620f9ec8b6cef670c4fba9da8996eaa4a05ae0967978d33625aaed099`:
+https://github.com/Anezium/valenced-transcript/releases/download/v0.3.5/anezium.valenced-transcript@0.3.5.zip An older install from a file may not follow the repository: check its source in the plugin settings.
 
 In Settings > Valenced > Plugins, refresh the repositories, then check the proposed update and confirm it. A reload may be necessary. None of these steps has been performed on a phone for this publication; the exact presentation depends on the host.
 

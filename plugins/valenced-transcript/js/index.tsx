@@ -30,7 +30,7 @@ import { REFUSAL_MESSAGES, flattenChildren, planInsertion } from './menu.js';
 const SHEET_KEY = 'anezium-valenced-transcript';
 const SETTINGS_SHEET_KEY = 'anezium-stt-settings';
 const ACTION_LABEL = 'Transcribe voice message';
-const PLUGIN_VERSION = '0.3.4';
+const PLUGIN_VERSION = '0.3.5';
 // Nom d’asset que le host Valenced d3e17fe utilise lui-même (HermesVersionSetting). Sa présence dans le
 // client 352.6 installé reste à vérifier sur appareil : résolution via API host, refus fermé sinon.
 const ICON_ASSET = 'TranscriptOutlineIcon';
@@ -504,17 +504,20 @@ function resolveIcon(rt: Runtime): ResolvedIcon | undefined {
   return undefined;
 }
 const identities = (...types: unknown[]) => new Set(types.filter(type => type !== undefined && type !== null));
-/** Insère la ligne en tête du groupe cible, sans nouveau groupe ni changement d’ordre relatif des actions natives. */
-function appendToGroup(node: unknown, group: ElementLike, row: ReactElement, depth = 0): unknown {
+/** Insère un élément en tête (ligne dans un groupe) ou en fin (groupe dédié dans la feuille) sans muter l’arbre. */
+function insertIntoNode(node: unknown, target: ElementLike, item: ReactElement, position: 'prepend' | 'append', depth = 0): unknown {
   if (depth > 20) return node;
-  if (node === group && isValidElement(node)) return cloneElement(node, undefined, row, ...(flattenChildren(group.props.children) as ReactNode[]));
+  if (node === target && isValidElement(node)) {
+    const existing = flattenChildren(target.props.children) as ReactNode[];
+    return cloneElement(node, undefined, ...(position === 'prepend' ? [item, ...existing] : [...existing, item]));
+  }
   if (Array.isArray(node)) {
     let changed = false;
-    const mapped = node.map(child => { const next = appendToGroup(child, group, row, depth + 1); if (next !== child) changed = true; return next; });
+    const mapped = node.map(child => { const next = insertIntoNode(child, target, item, position, depth + 1); if (next !== child) changed = true; return next; });
     return changed ? mapped : node;
   }
   if (isValidElement<{ children?: ReactNode }>(node) && node.props.children) {
-    const next = appendToGroup(node.props.children, group, row, depth + 1);
+    const next = insertIntoNode(node.props.children, target, item, position, depth + 1);
     return next === node.props.children ? node : cloneElement(node, undefined, next as ReactNode);
   }
   return node;
@@ -563,7 +566,11 @@ export default plugin<{ jsonStorage: Document }>({
           if (!rt.alive || !rt.diagnostics.menu) return tree;
           try {
             const props = args[0]; let target: Target | undefined; let error: string | undefined;
-            try { target = extractTarget(props?.message, props?.channel); }
+            const msgChannel = props?.message && typeof props.message === 'object' ? (props.message as { channel_id?: unknown }).channel_id : undefined;
+            const channel = props?.channel && typeof props.channel === 'object' && typeof (props.channel as { id?: unknown }).id === 'string'
+              ? props.channel
+              : typeof msgChannel === 'string' ? { id: msgChannel } : undefined;
+            try { target = extractTarget(props?.message, channel); }
             catch (e) { error = safeMessage(e); }
             if (!target && !error) return tree;
             // Alias déclarés par les types vendor : ActionSheetRow = TableRow, ActionSheetRowGroup = TableRowGroup. Valeurs absentes ignorées.
@@ -574,8 +581,18 @@ export default plugin<{ jsonStorage: Document }>({
             const icon = resolveIcon(rt);
             if (!icon) { rt.defer({ placement: `Refused: native icon “${ICON_ASSET}” not found via the host; nothing inserted without an icon.` }); return tree; }
             const row = <ActionSheetRow key="anezium-valenced-transcript" label={ACTION_LABEL} icon={<ActionSheetRow.Icon {...icon} />} onPress={() => openSheet(rt, target, error)} />;
-            rt.defer({ placement: `Inserted at the top of the single eligible native group (${plan.groups} visible group(s)).` });
-            return appendToGroup(tree, plan.group, row) as ReactElement;
+            if (plan.mode === 'group') {
+              const detail = plan.mixed
+                ? `Inserted at the top of a mixed native group (${plan.groups} visible group(s)).`
+                : `Inserted at the top of native group 1/${plan.eligible} eligible (${plan.groups} visible group(s)).`;
+              rt.defer({ placement: detail });
+              return insertIntoNode(tree, plan.group, row, 'prepend') as ReactElement;
+            }
+            const Group = ActionSheetRow.Group ?? TableRow?.Group ?? TableRowGroup;
+            if (!Group) { rt.defer({ placement: 'Refused: native ActionSheetRow.Group unavailable on this build; nothing inserted.' }); return tree; }
+            const group = <Group key="anezium-valenced-transcript-group" hasIcons>{row}</Group>;
+            rt.defer({ placement: `Inserted as a dedicated native group (${plan.groups} visible group(s)).` });
+            return insertIntoNode(tree, plan.sheet, group, 'append') as ReactElement;
           } catch { rt.defer({ problem: 'Voice message menu not supported; no transfer triggered.' }); return tree; }
         });
         rt.update({ menu: true });

@@ -135,20 +135,55 @@ test('menu synthétique : insertion en tête de l’unique groupe natif éligibl
  assert.equal(h.flat(groups[1].props.children).length,1);assert.equal(h.flat(tree.props.children).length,2);
  await tick();assert.match(settingsRuntime(h).diagnostics.placement,/Inserted/);assert.equal(h.network,0);h.stop();
 });
-test('menu synthétique : refus explicite (vide, danger seul, ambigu, fragment, feuilles multiples, icône introuvable), jamais de groupe spéculatif',async()=>{
- const cases=[
-  {name:'empty',sheet:t=>t.element(t.ActionSheet,{children:[]}),pattern:/no visible native action group/},
-  {name:'danger-only',sheet:t=>t.element(t.ActionSheet,{children:[t.group('d',[t.row('x',{variant:'danger'})])]}),pattern:/no eligible/},
-  {name:'no-icons',sheet:t=>t.element(t.ActionSheet,{children:[t.group('p',[t.row('a',{icon:undefined})])]}),pattern:/no eligible/},
-  {name:'ambiguous',sheet:t=>t.element(t.ActionSheet,{children:[t.group('a',[t.row('a')]),t.group('b',[t.row('b')])]}),pattern:/several/},
-  {name:'fragment',sheet:t=>t.element(t.ActionSheet,{children:[t.group('f',[t.element('Fragment',{children:[t.row('a')]})])]}),pattern:/no eligible/},
+test('menu synthétique : DM multi-groupes, groupe mixte, repli groupe dédié, channel absent, et refus stricts (feuille / icône)',async()=>{
+ // Multi-groupes non dangereux (cas DM) : insère en tête du premier groupe éligible sans créer de groupe.
+ {
+  const h=host({sheet:t=>t.element(t.ActionSheet,{children:[t.group('a',[t.row('reply')]),t.group('b',[t.row('copy-link')])]})});
+  h.start();h.discover(h.mod);await tick();
+  const tree=h.mod.default(h.voice);
+  assert.equal(h.groups(tree).length,2);
+  const rowsA=h.flat(h.groups(tree)[0].props.children);
+  assert.equal(rowsA[0].props.label,ACTION_LABEL);assert.equal(rowsA[1].props.label,'reply');
+  await tick();assert.match(settingsRuntime(h).diagnostics.placement,/^Inserted.*1\/2 eligible/);h.stop();
+ }
+ // Groupe mixte (ligne danger ou wrapper dans le groupe principal) : insère en tête du groupe mixte.
+ {
+  const h=host({sheet:t=>t.element(t.ActionSheet,{children:[t.group('m',[t.row('reply'),t.row('delete',{variant:'danger'})])]})});
+  h.start();h.discover(h.mod);await tick();
+  const tree=h.mod.default(h.voice);
+  assert.equal(h.groups(tree).length,1);
+  const rows=h.flat(h.groups(tree)[0].props.children);
+  assert.equal(rows[0].props.label,ACTION_LABEL);assert.equal(rows[1].props.label,'reply');
+  await tick();assert.match(settingsRuntime(h).diagnostics.placement,/^Inserted.*mixed/);h.stop();
+ }
+ // Feuille vide / danger seul / sans icônes / fragment seul : ajoute un groupe natif dédié dans la feuille.
+ for(const c of [
+  {name:'empty',sheet:t=>t.element(t.ActionSheet,{children:[]})},
+  {name:'danger-only',sheet:t=>t.element(t.ActionSheet,{children:[t.group('d',[t.row('x',{variant:'danger'})])]})},
+  {name:'no-icons',sheet:t=>t.element(t.ActionSheet,{children:[t.group('p',[t.row('a',{icon:undefined})])]})},
+  {name:'fragment',sheet:t=>t.element(t.ActionSheet,{children:[t.group('f',[t.element('Fragment',{children:[t.row('a')]})])]})},
+ ]){
+  const h=host(c);h.start();h.discover(h.mod);await tick();
+  const tree=h.mod.default(h.voice);
+  const found=h.findRow(tree);assert(found,c.name);assert.equal(found.props.label,ACTION_LABEL,c.name);
+  await tick();assert.match(settingsRuntime(h).diagnostics.placement,/^Inserted as a dedicated native group/,c.name);
+  assert.equal(h.network,0);h.stop();
+ }
+ // props.channel absent : repli sur message.channel_id validé contre l’URL CDN.
+ {
+  const h=host();h.start();h.discover(h.mod);await tick();
+  const dmVoice={message:{...h.voice.message,channel_id:'1'},channel:undefined};
+  const found=h.findRow(h.mod.default(dmVoice));assert(found);
+  found.props.onPress();assert.equal(h.opened.target.channelId,'1');h.stop();
+ }
+ // Refus fermés maintenus : feuille absente/dupliquée ou icône introuvable.
+ for(const c of [
   {name:'two-sheets',sheet:t=>t.element('View',{children:[t.element(t.ActionSheet,{children:[t.group('a',[t.row('a')])]}),t.element(t.ActionSheet,{children:[t.group('b',[t.row('b')])]})]}),pattern:/native sheet/},
   {name:'no-icon',icons:{},assets:{},pattern:/native icon/},
- ];
- for(const c of cases){
+ ]){
   const h=host(c);h.start();h.discover(h.mod);await tick();
   const tree=h.mod.default(h.voice);assert.equal(h.findRow(tree),undefined,c.name);
-  assert.equal(h.collect(tree).length,h.collect(h.original(h.voice)).length,c.name); // tree untouched: no appended group
+  assert.equal(h.collect(tree).length,h.collect(h.original(h.voice)).length,c.name);
   await tick();const d=settingsRuntime(h).diagnostics;assert.match(d.placement,/^Refused/,c.name);assert.match(d.placement,c.pattern,c.name);
   assert.equal(h.network,0);h.stop();
  }

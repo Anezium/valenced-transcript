@@ -1,10 +1,12 @@
 import { Dispatcher } from '@valenced/discord/common/flux';
 import { Stores } from '@valenced/discord/flux';
+import { RootNavigationRef } from '@valenced/discord/modules/main_tabs_v2';
 import { getModules } from '@valenced/modules/finders';
 import { withName, withProps } from '@valenced/modules/finders/filters';
 import { instead } from '@valenced/patcher';
 import { AutoPipeline } from './automation.js';
 import type { AutoMode, Reply } from './automation.js';
+import { inspectNavigation, resolveSelectedChannel } from './channel.js';
 import { extractTarget, SafeError, throwIfAborted } from './core.js';
 import type { Target, Transcriber } from './core.js';
 import type { Credential } from './providers.js';
@@ -28,7 +30,27 @@ const object = (x: unknown): Record<string, any> | undefined => x !== null && ty
 const validId = (x: unknown): x is string => typeof x === 'string' && /^\d{1,22}$/.test(x);
 function store(name: string) { try { return Stores[name] as unknown as Record<string, any> | undefined; } catch { return undefined; } }
 function account() { try { const id = store('AuthenticationStore')?.getId?.(); return validId(id) ? id : ''; } catch { return ''; } }
-function channelId() { const id = store('SelectedChannelStore')?.getChannelId?.(); return validId(id) ? id : undefined; }
+function isDMChannel(id: string) { try { const ch = store('ChannelStore')?.getChannel?.(id); return ch?.type === 1 || ch?.type === 3; } catch { return false; } }
+function readDMChannelId(selectedStore: Record<string, any> | undefined): string | undefined {
+  if (typeof selectedStore?.getChannelId !== 'function') return undefined;
+  for (const key of [null, '@me'] as const) {
+    try {
+      const id = selectedStore.getChannelId(key);
+      if (validId(id) && isDMChannel(id)) return id;
+    } catch { /* unsupported argument */ }
+  }
+  return undefined;
+}
+function navigationRef(): Record<string, any> | undefined {
+  try { return RootNavigationRef?.getRootNavigationRef?.() as unknown as Record<string, any> | undefined; }
+  catch { return undefined; }
+}
+function readNavState(nav: Record<string, any> | undefined): unknown {
+  try { return nav?.getRootState?.(); } catch { return undefined; }
+}
+function readCurrentRoute(nav: Record<string, any> | undefined): unknown {
+  try { return nav?.getCurrentRoute?.(); } catch { return undefined; }
+}
 function message(channel: string, id: string) { return store('MessageStore')?.getMessage?.(channel, id); }
 
 /** Concrete client adapter. Missing/ambiguous modules fail closed, never a clipboard fallback. */
@@ -53,7 +75,51 @@ export class ClientAutomation {
   private pipelineAccount = '';
   private local = new Map<string, { target: Target; text: string }>();
   private changed = new Set<string>();
+  private lastChannelSelect?: { channelId: string; isDM: boolean };
+  private navCleanup?: () => void;
+  private observedChannel?: string;
   constructor(private readonly rt: Runtime, private readonly preferences: Preferences) {}
+  private selectedChannelId(): string | undefined {
+    try {
+      const selectedStore = store('SelectedChannelStore');
+      const guildStore = store('SelectedGuildStore');
+      const nav = navigationRef();
+      return resolveSelectedChannel({
+        navState: readNavState(nav),
+        currentRoute: readCurrentRoute(nav),
+        currentChannelId: typeof selectedStore?.getCurrentlySelectedChannelId === 'function' ? selectedStore.getCurrentlySelectedChannelId() : undefined,
+        selectedChannelId: selectedStore?.getChannelId?.(),
+        dmChannelId: readDMChannelId(selectedStore),
+        selectedGuildId: typeof guildStore?.getGuildId === 'function' ? guildStore.getGuildId() : undefined,
+        hasGuildStore: typeof guildStore?.getGuildId === 'function',
+        lastChannelSelect: this.lastChannelSelect,
+      });
+    } catch { return undefined; }
+  }
+  private ensureNavListener() {
+    if (this.stopped || this.navCleanup) return;
+    const nav = navigationRef();
+    if (typeof nav?.addListener !== 'function') return;
+    try {
+      const unsubscribe = nav.addListener('state', () => {
+        if (this.stopped) return;
+        const info = inspectNavigation(readNavState(nav), readCurrentRoute(nav));
+        if (info.tab === 'guild' || (info.channelId && this.lastChannelSelect && info.channelId !== this.lastChannelSelect.channelId)) {
+          this.lastChannelSelect = undefined;
+        }
+        const next = this.selectedChannelId();
+        if (next === this.observedChannel) return;
+        this.observedChannel = next;
+        ++this.ingress; this.pipeline?.pause();
+        if (!this.suspended && this.connected) this.ensurePipeline()?.resume();
+        this.notify();
+      });
+      if (typeof unsubscribe === 'function') {
+        this.navCleanup = unsubscribe;
+        this.cleanups.push(() => { this.navCleanup = undefined; unsubscribe(); });
+      }
+    } catch { /* navigation listener unavailable */ }
+  }
   private mode(): AutoMode {
     const match = this.loaded && !!account() && this.settings.accountId === account();
     return { incoming: match && this.settings.external && this.settings.incoming,
@@ -120,7 +186,7 @@ export class ClientAutomation {
     if (this.pipeline && this.pipelineAccount !== id) { this.pipeline.stop(); this.pipeline = undefined; }
     if (!this.pipeline) {
       this.pipelineAccount = id;
-      this.pipeline = new AutoPipeline({ accountId: account, selectedChannelId: channelId,
+      this.pipeline = new AutoPipeline({ accountId: account, selectedChannelId: () => this.selectedChannelId(),
         canReply: channel => this.canReply(channel), reserve: reserveAutomaticIdentity,
         transcribe: async (target, signal) => {
           throwIfAborted(signal);
@@ -220,7 +286,7 @@ export class ClientAutomation {
         const entry = adapter.local.get(row.message.id);
         if (!entry && !adapter.changed.has(row.message.id)) return row;
         const record = object(args[0]?.message);
-        if (record?.id !== row.message.id || record?.channel_id !== (entry?.target.channelId ?? channelId())) return row;
+        if (record?.id !== row.message.id || record?.channel_id !== (entry?.target.channelId ?? adapter.selectedChannelId())) return row;
         const changed = adapter.changed.delete(row.message.id);
         return { ...row, ...(changed ? { changeType: 2 } : {}), message: { ...row.message,
           content: entry ? [...(row.message.content ?? []), { type: 'text', content: `\nLocal transcript (${adapter.rt.serviceName()}, may contain errors):\n${entry.text}` }] : row.message.content,
@@ -232,16 +298,34 @@ export class ClientAutomation {
     const subscribe = (type: string, handler: (payload: any) => void) => { Dispatcher.subscribe(type, handler); this.cleanups.push(() => Dispatcher.unsubscribe(type, handler)); };
     for (const type of ['MESSAGE_CREATE', 'MESSAGE_SEND_SUCCESS']) subscribe(type, payload => {
       // Refresh account-scoped status even when its consent gate rejects ingress.
-      if (!this.stopped) this.notify();
+      if (!this.stopped) { this.ensureNavListener(); this.notify(); }
       // Events without consent at ingress cannot become eligible after yielding.
       const mode = this.mode();
       if (this.stopped || this.suspended || !this.connected || !this.ready() || !this.rt.key || (!mode.incoming && !mode.ownReplies)) return;
       const ingress = this.ingress, dispatchedAccount = account();
       void Promise.resolve().then(() => this.event(payload, ingress, dispatchedAccount)).catch(() => this.notify('Incompatible event.'));
     });
-    for (const type of ['CONNECTION_CLOSED', 'CONNECTION_INTERRUPTED', 'LOGOUT']) subscribe(type, () => { ++this.ingress; this.connected = false; this.pipeline?.pause(); this.notify(); });
+    for (const type of ['CONNECTION_CLOSED', 'CONNECTION_INTERRUPTED', 'LOGOUT']) subscribe(type, () => { ++this.ingress; this.connected = false; this.lastChannelSelect = undefined; this.pipeline?.pause(); this.notify(); });
     for (const type of ['CONNECTION_OPEN', 'CONNECTION_RESUMED']) subscribe(type, () => { ++this.ingress; this.connected = true; this.ensurePipeline()?.resume(); this.notify(); });
-    subscribe('CHANNEL_SELECT', () => { ++this.ingress; this.pipeline?.pause(); if (!this.suspended && this.connected) this.ensurePipeline()?.resume(); this.notify(); });
+    subscribe('CHANNEL_SELECT', payload => {
+      ++this.ingress;
+      const event = object(payload);
+      const cid = validId(event?.channelId) ? event.channelId : undefined;
+      const gid = event?.guildId;
+      const isDM = cid ? (gid === null || gid === undefined || gid === '@me' || isDMChannel(cid)) : false;
+      this.lastChannelSelect = cid ? { channelId: cid, isDM } : undefined;
+      this.observedChannel = this.selectedChannelId();
+      this.pipeline?.pause(); if (!this.suspended && this.connected) this.ensurePipeline()?.resume(); this.notify();
+    });
+    subscribe('GUILD_SELECT', payload => {
+      ++this.ingress;
+      const gid = object(payload)?.guildId;
+      if (validId(gid)) this.lastChannelSelect = undefined;
+      this.observedChannel = this.selectedChannelId();
+      this.pipeline?.pause(); if (!this.suspended && this.connected) this.ensurePipeline()?.resume(); this.notify();
+    });
+    this.ensureNavListener();
+    this.observedChannel = this.selectedChannelId();
     for (const type of ['MESSAGE_DELETE', 'MESSAGE_DELETE_BULK']) subscribe(type, () => { ++this.ingress; this.pipeline?.pause(); if (!this.suspended && this.connected) this.pipeline?.resume(); });
     subscribe('MESSAGE_UPDATE', payload => {
       const updated = object(payload?.message);
@@ -271,7 +355,7 @@ export class ClientAutomation {
       allowed_mentions: { parse: [], replied_user: false },
     }, true);
   }
-  async stop() { ++this.ingress; this.stopped = true; ++this.revision; this.pipeline?.stop(); this.clearLocal();
+  async stop() { ++this.ingress; this.stopped = true; ++this.revision; this.lastChannelSelect = undefined; this.observedChannel = undefined; this.pipeline?.stop(); this.clearLocal();
     for (const cleanup of this.cleanups.splice(0).reverse()) { try { cleanup(); } catch { /* no sensitive logs */ } }
     await Promise.allSettled([...this.refreshes, this.rowTeardown]); this.unpatchRows?.(); this.unpatchRows = undefined; this.changed.clear();
   }

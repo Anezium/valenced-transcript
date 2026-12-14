@@ -8,9 +8,9 @@
       "description": "Transcribe Discord voice messages with ElevenLabs, Gemini, OpenAI, Groq, Mistral or Deepgram, with a model picker per provider. API keys kept in the Android Keystore; automatic transcription is opt-in.",
       "author": "Anezium / Forge",
       "channels": {
-        "latest": "0.3.4",
-        "beta": "0.3.4",
-        "testing": "0.3.4"
+        "latest": "0.3.5",
+        "beta": "0.3.5",
+        "testing": "0.3.5"
       },
       "versions": {
         "0.3.3": {
@@ -30,6 +30,19 @@
           "url": "https://github.com/Anezium/valenced-transcript/releases/download/v0.3.4/anezium.valenced-transcript@0.3.4.zip",
           "sha256": "9ca56d12443860df103712126a0848c9cd34fd72c8a0e97f342ae16f6a1993e0",
           "size": 55011,
+          "dependencies": {
+            "valenced.api": {
+              "version": "=1.0.0"
+            },
+            "discord": {
+              "version": "=352.6"
+            }
+          }
+        },
+        "0.3.5": {
+          "url": "https://github.com/Anezium/valenced-transcript/releases/download/v0.3.5/anezium.valenced-transcript@0.3.5.zip",
+          "sha256": "507c790620f9ec8b6cef670c4fba9da8996eaa4a05ae0967978d33625aaed099",
+          "size": 56413,
           "dependencies": {
             "valenced.api": {
               "version": "=1.0.0"

@@ -8,7 +8,8 @@ const element=(type,props={})=>({type,props});
 // sheet tree are SYNTHETIC/offline. The sheet fixture below is NOT an observed device tree: it only exercises
 // the insertion policy (one eligible icon group + one danger group).
 export function clientHost({prefs={},missing=[],purge=true,sheet,icons={TranscriptOutlineIcon:function SyntheticTranscriptIcon(){}},assets={}}={}) {
- const keys=new Map(); let clock=1800000000000, preference={...prefs}, me='10', selected='1', permitted=true, rt, opened, sheetComponent;
+ const keys=new Map(); let clock=1800000000000, preference={...prefs}, me='10', selected='1', dmSelected, guildId, permitted=true, rt, opened, sheetComponent;
+ const channelTypes=new Map(); let navState, navRoute; const navListeners=new Set();
  let failStorage=false, failReply=false, network=0, beforeSave=async()=>{};const calls=[], posts=[], changes=new Set(),cleanups=[], callbacks=new Map(),finders=new Map(),records=new Map(),reservations=new Set();
  class Clock extends Date { static now(){return clock} }
  const React={createElement:(type,props,...children)=>element(type,{...props,children}),cloneElement:(el,props,...children)=>element(el.type,{...el.props,...props,children}),isValidElement:x=>!!x?.type&&!!x.props,useState:x=>[typeof x==='function'?x():x,()=>{}],useEffect:()=>{}};
@@ -21,11 +22,19 @@ export function clientHost({prefs={},missing=[],purge=true,sheet,icons={Transcri
  const originalRow=RowManager.prototype.generate;
  const HTTP={async post(options){posts.push(options);if(failReply)throw Error('synthetic ambiguous HTTP failure');return {status:200,body:{id:'99',channel_id:options.body.message_reference.channel_id}}}};
  const modules={HTTP:{HTTP},Endpoints:{Endpoints:{MESSAGES:id=>`/channels/${id}/messages`}},RowManager,LongPressMessageActionSheet:sheets};
- const stores={AuthenticationStore:{getId:()=>me},SelectedChannelStore:{getChannelId:()=>selected},ChannelStore:{getChannel:id=>({id,type:0})},MessageStore:{getMessage:(channel,id)=>records.get(`${channel}/${id}`)},PermissionStore:{can:()=>permitted}};
+ const stores={
+  AuthenticationStore:{getId:()=>me},
+  SelectedChannelStore:{getChannelId:(g)=>g===null||g==='@me'?dmSelected:selected},
+  SelectedGuildStore:{getGuildId:()=>guildId},
+  ChannelStore:{getChannel:id=>({id,type:channelTypes.get(id)??0})},
+  MessageStore:{getMessage:(channel,id)=>records.get(`${channel}/${id}`)},
+  PermissionStore:{can:()=>permitted},
+ };
+ const navRef={getRootState:()=>navState,getCurrentRoute:()=>navRoute,addListener:(event,fn)=>{if(event==='state')navListeners.add(fn);return ()=>navListeners.delete(fn)}};
  const dispatcher={subscribe(type,fn){if(!callbacks.has(type))callbacks.set(type,new Set());callbacks.get(type).add(fn)},unsubscribe(type,fn){callbacks.get(type)?.delete(fn)},async dispatch(payload){calls.push(payload.type);for(const fn of callbacks.get(payload.type)??[])fn(payload)}};
  const valenced={components:{Page:'Page'},assets:{getAssetIdByName:name=>assets[name]},utils:{discord:{lookupGeneratedIconComponent:name=>icons[name]}},
  react:{React,ReactJSXRuntime:{jsx:element,jsxs:element,Fragment:'Fragment'},ReactNative:{AppState:{addEventListener(_,fn){changes.add(fn);return {remove(){changes.delete(fn)}}}},Pressable:'Pressable',ScrollView:'ScrollView',Text:'Text',TextInput:'TextInput',View:'View'}},externals:{ReactNativeClipboard:{Clipboard:{setString(){throw Error('No clipboard in automation')}}}},
- discord:{common:{flux:{Dispatcher:dispatcher}},flux:{Stores:stores},design:{Design:{ActionSheet:'ActionSheet',ActionSheetRow,TableRow:ActionSheetRow,TableRowGroup:'Group',TableSwitchRow:'TableSwitchRow',BottomSheetTitleHeader:'Header',Button:'Button',Text:'Text',Stack:'Stack',Card:'Card'}},actions:{ActionSheetActionCreators:actions},native:{FileModule:{async writeFile(_storage,path){return '/private/cache/'+path},async clearFolder(){return purge},getConstants:()=>({CacheDirPath:'/private/cache'}),async fileExists(){return false},async removeFile(){}},ClientInfoModule:{getConstants:()=>({Version:'352.6',Build:'352206',ReleaseChannel:'canaryRelease'})}}},
+ discord:{common:{flux:{Dispatcher:dispatcher}},flux:{Stores:stores},modules:{mainTabsV2:{RootNavigationRef:{getRootNavigationRef:()=>navRef}}},design:{Design:{ActionSheet:'ActionSheet',ActionSheetRow,TableRow:ActionSheetRow,TableRowGroup:'Group',TableSwitchRow:'TableSwitchRow',BottomSheetTitleHeader:'Header',Button:'Button',Text:'Text',Stack:'Stack',Card:'Card'}},actions:{ActionSheetActionCreators:actions},native:{FileModule:{async writeFile(_storage,path){return '/private/cache/'+path},async clearFolder(){return purge},getConstants:()=>({CacheDirPath:'/private/cache'}),async fileExists(){return false},async removeFile(){}},ClientInfoModule:{getConstants:()=>({Version:'352.6',Build:'352206',ReleaseChannel:'canaryRelease'})}}},
  modules:{native:{async callNativeMethod(name,args){
   // One synthetic vault slot per provider; the first argument names the provider.
   if(name.endsWith('.list'))return {ok:true,providers:[...keys.keys()]};
@@ -48,11 +57,13 @@ export function clientHost({prefs={},missing=[],purge=true,sheet,icons={Transcri
  const groups=tree=>collect(tree).filter(x=>x.type==='Group');
  function start(){definition.start({cleanup:fn=>cleanups.push(fn),jsonStorage:{async get(){return {...preference}},async set(value,replace){assert.equal(replace,true);await beforeSave();if(failStorage)throw Error('synthetic disk failure');preference={...value};calls.push('preferences')}}});rt=getRuntime()}
  function stop(){cleanups.splice(0).reverse().forEach(fn=>fn())}
- function voice(offset=1,own=false){return {id:String((BigInt(clock+offset)-1420070400000n)<<22n),channel_id:'1',state:'SENT',flags:8192,content:'',author:{id:own?me:'20'},attachments:[{id:'3',url:'https://cdn.discordapp.com/attachments/1/3/a.ogg',size:3,duration_secs:1,content_type:'audio/ogg'}]}}
+ function voice(offset=1,own=false,chan='1'){return {id:String((BigInt(clock+offset)-1420070400000n)<<22n),channel_id:chan,state:'SENT',flags:8192,content:'',author:{id:own?me:'20'},attachments:[{id:'3',url:`https://cdn.discordapp.com/attachments/${chan}/3/a.ogg`,size:3,duration_secs:1,content_type:'audio/ogg'}]}}
  async function emit(record,type='MESSAGE_CREATE',extra={}) {if(record)records.set(`${record.channel_id}/${record.id}`,record);await dispatcher.dispatch({type,...extra,...(record?{message:record}:{})});await tick();await rt?.auto?.idle();await tick()}
  async function ready(){start();await tick();await rt.setKey('synthetic_key_fixture_000000');await tick();rt.engine.run=async(target,secret,confirmed)=>{assert.equal(secret.key,rt.key);assert.equal(secret.provider,rt.diagnostics.provider);assert.equal(confirmed,true);calls.push('stt');return 'Texte synthétique @everyone <@123>'};return rt}
- return {ready,start,stop,emit,voice,calls,posts,RowManager,originalRow,stores,records,reservations,changes,callbacks,finders,HTTP,definition,sheets,tools,ActionSheetRow,element,collect,flat,menu,findRow,groups,
-  get rt(){return rt},get opened(){return opened},get sheet(){return sheetComponent},get prefs(){return preference},get network(){return network},clock:(delta=1)=>clock+=delta,account:id=>me=id,channel:id=>selected=id,permission:v=>permitted=v,failStorage:v=>failStorage=v,failReply:v=>failReply=v,
+ return {ready,start,stop,emit,voice,calls,posts,RowManager,originalRow,stores,records,reservations,changes,callbacks,finders,HTTP,definition,sheets,tools,ActionSheetRow,element,collect,flat,menu,findRow,groups,navListeners,
+  get rt(){return rt},get opened(){return opened},get sheet(){return sheetComponent},get prefs(){return preference},get network(){return network},clock:(delta=1)=>clock+=delta,account:id=>me=id,channel:id=>selected=id,dmChannel:id=>dmSelected=id,guild:id=>guildId=id,channelType:(id,t)=>channelTypes.set(id,t),
+  navigate(state,route){navState=state;navRoute=route;for(const fn of navListeners)fn()},
+  permission:v=>permitted=v,failStorage:v=>failStorage=v,failReply:v=>failReply=v,
   discover(name,value){for(const fn of finders.get(name)??[])fn(value)},beforeSave:fn=>beforeSave=fn,
  };
 }

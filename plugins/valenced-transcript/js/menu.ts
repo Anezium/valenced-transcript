@@ -1,6 +1,6 @@
 // Politique structurelle d’insertion dans le menu natif d’appui long. Pur : aucun import Discord/React.
-// L’arbre exact du client propriétaire N’EST PAS établi ; cette politique n’insère que dans un cas
-// univoque et refuse sinon, sans ajouter de groupe séparé spéculatif. Vérification appareil requise.
+// Préfère le premier groupe natif non destructif avec icônes (même si le menu contient plusieurs
+// groupes éligibles, comme en DM), puis un groupe mixte en tête, puis un groupe natif dédié dans la feuille.
 import { findUniqueSheet } from './tree.js';
 import type { ElementLike } from './tree.js';
 
@@ -12,8 +12,11 @@ export interface MenuIdentity {
   /** Types acceptés pour une ligne native (ActionSheetRow, TableRow). */
   rows: ReadonlySet<unknown>;
 }
-export type InsertionRefusal = 'sheet' | 'budget' | 'no-group' | 'no-eligible-group' | 'ambiguous';
-export type InsertionPlan = { ok: true; group: ElementLike; groups: number } | { ok: false; reason: InsertionRefusal; groups: number };
+export type InsertionRefusal = 'sheet' | 'budget';
+export type InsertionPlan =
+  | { ok: true; mode: 'group'; group: ElementLike; groups: number; eligible: number; mixed: boolean }
+  | { ok: true; mode: 'append'; sheet: ElementLike; groups: number; eligible: 0 }
+  | { ok: false; reason: InsertionRefusal; groups: number };
 
 export function isElementLike(value: unknown): value is ElementLike {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
@@ -29,9 +32,8 @@ export function flattenChildren(children: unknown, out: unknown[] = [], depth = 
   return out;
 }
 /**
- * Groupe éligible : uniquement des lignes natives, aucune variante « danger », au moins une action
- * pressable, et support d’icône (hasIcons sur le groupe ou icône sur chaque ligne). Un fragment ou un
- * composant inconnu parmi les enfants rend le groupe inéligible : on ne devine pas sa structure.
+ * Groupe éligible (préféré) : uniquement des lignes natives, aucune variante « danger », au moins
+ * une action pressable, et support d’icône (hasIcons sur le groupe ou icône sur chaque ligne).
  */
 export function eligibleGroup(group: ElementLike, rows: ReadonlySet<unknown>): boolean {
   const children = flattenChildren(group.props.children);
@@ -40,6 +42,17 @@ export function eligibleGroup(group: ElementLike, rows: ReadonlySet<unknown>): b
   if (items.some(row => row.props.variant === 'danger')) return false;
   if (!items.some(row => typeof row.props.onPress === 'function')) return false;
   return group.props.hasIcons === true || items.every(row => row.props.icon !== undefined && row.props.icon !== null);
+}
+/**
+ * Groupe mixte utilisable en repli (ex. en DM lorsqu’une ligne danger ou un wrapper partage le
+ * groupe principal) : contient au moins une ligne native non destructive pressable et supporte les icônes.
+ */
+export function usableGroup(group: ElementLike, rows: ReadonlySet<unknown>): boolean {
+  const nativeRows = flattenChildren(group.props.children).filter(
+    (child): child is ElementLike => isElementLike(child) && rows.has(child.type),
+  );
+  if (!nativeRows.some(row => row.props.variant !== 'danger' && typeof row.props.onPress === 'function')) return false;
+  return group.props.hasIcons === true || nativeRows.every(row => row.props.icon !== undefined && row.props.icon !== null);
 }
 /** Groupes structurellement visibles depuis la feuille : traversée de props.children seulement, jamais de rendu de composant ni descente dans un groupe. */
 function collectGroups(sheet: ElementLike, groups: ReadonlySet<unknown>): ElementLike[] | undefined {
@@ -60,16 +73,13 @@ export function planInsertion(tree: unknown, identity: MenuIdentity): InsertionP
   if (!sheet) return { ok: false, reason: 'sheet', groups: 0 };
   const groups = collectGroups(sheet, identity.groups);
   if (!groups) return { ok: false, reason: 'budget', groups: 0 };
-  if (!groups.length) return { ok: false, reason: 'no-group', groups: 0 };
   const eligible = groups.filter(group => eligibleGroup(group, identity.rows));
-  if (!eligible.length) return { ok: false, reason: 'no-eligible-group', groups: groups.length };
-  if (eligible.length > 1) return { ok: false, reason: 'ambiguous', groups: groups.length };
-  return { ok: true, group: eligible[0]!, groups: groups.length };
+  if (eligible.length > 0) return { ok: true, mode: 'group', group: eligible[0]!, groups: groups.length, eligible: eligible.length, mixed: false };
+  const usable = groups.find(group => usableGroup(group, identity.rows));
+  if (usable) return { ok: true, mode: 'group', group: usable, groups: groups.length, eligible: 0, mixed: true };
+  return { ok: true, mode: 'append', sheet, groups: groups.length, eligible: 0 };
 }
 export const REFUSAL_MESSAGES: Record<InsertionRefusal, string> = {
   sheet: 'Refused: native sheet not found or found more than once; nothing inserted.',
   budget: 'Refused: menu tree too deep or cyclic; nothing inserted.',
-  'no-group': 'Refused: no visible native action group; no separate group added.',
-  'no-eligible-group': 'Refused: no eligible native group (non-destructive rows with icons); nothing inserted.',
-  ambiguous: 'Refused: several eligible native groups; nothing inserted without on-device verification.',
 };
